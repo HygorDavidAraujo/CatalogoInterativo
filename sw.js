@@ -1,5 +1,5 @@
 // ===== SERVICE WORKER BÁSICO =====
-const CACHE_NAME = 'davini-vinhos-v9';
+const CACHE_NAME = 'davini-vinhos-v11';
 const PUSH_STATE_CACHE = 'davini-push-dispositivo';
 const urlsToCache = [
   '/',
@@ -7,6 +7,7 @@ const urlsToCache = [
   '/css/styles.css',
   '/css/mobile-first.css',
   '/js/api.js',
+  '/js/links-vinhos.js',
   '/js/auth.js',
   '/js/carrinho.js',
   '/js/config.js',

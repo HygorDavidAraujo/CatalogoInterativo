@@ -99,8 +99,9 @@ app.use('/api/auth', authRoutes);
 app.use('/api/pedidos', pedidosRoutes);
 app.use('/api/beneficios', beneficiosRoutes);
 app.use('/api/notificacoes', require('./routes/notificacoes'));
-app.use('/api/pagamentos', require('./routes/pagamentos'));
-app.use('/api/vendas-rapidas', require('./routes/vendas-rapidas'));
+const { desativada, bloquearInfiniteTap } = require('./middleware/presencial-desativado');
+app.use('/api/pagamentos', bloquearInfiniteTap, require('./routes/pagamentos'));
+app.use('/api/vendas-rapidas', require('./middleware/auth').verificarAdminAuth, desativada);
 
 // Setup route apenas em desenvolvimento
 if (isDevelopment) {

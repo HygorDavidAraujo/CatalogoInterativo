@@ -8,6 +8,7 @@ const { randomUUID } = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { PGlite } = require('@electric-sql/pglite');
+const { spawnSync } = require('node:child_process');
 const service = require('../services/infinitepayService');
 const root = path.join(__dirname, '..');
 function modulo(file, overrides, globals = {}) {
@@ -381,4 +382,57 @@ test('rateio de desconto preserva cada centavo e não cria preços negativos em 
         assert.equal(resultado.reduce((s, i) => s + i.quantity * i.price, 0), 1317 - desconto);
         assert.ok(resultado.every(i => Number.isInteger(i.price) && i.price > 0 && Number.isInteger(i.quantity) && i.quantity > 0));
     }
+});
+
+test('servidor público desativa venda presencial e Tap, preservando checkout e páginas de histórico', () => {
+    const codigo = `
+        const assert = require('node:assert/strict');
+        const jwt = require('jsonwebtoken');
+        const arquivo = require.resolve('./config/database');
+        const pool = { async query(sql, params) {
+            assert.match(sql, /FROM sessoes_usuario s/, 'Não deve consultar ou alterar pedidos/pagamentos');
+            return { rows: [{ id: Number(params[1]), email: 'teste@example.test', is_admin: Number(params[1]) === 1 }] };
+        } };
+        require.cache[arquivo] = { id: arquivo, filename: arquivo, loaded: true, exports: { pool, testConnection: async () => true } };
+        (async () => {
+            const app = require('./server');
+            const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+            try {
+                const origem = 'http://127.0.0.1:' + server.address().port;
+                const token = id => jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '1h', jwtid: '11111111-1111-4111-8111-111111111111' });
+                for (const rota of ['/api/vendas-rapidas', '/api/vendas-rapidas/simular', '/api/vendas-rapidas/opcoes',
+                    '/api/pagamentos/pedidos/7/tap', '/api/pagamentos/pedidos/7/tap/conferir',
+                    '/api/pagamentos/pedidos/7/trocar', '/api/pagamentos/pedidos/7/TAP']) {
+                    for (const id of [null, 2, 1]) {
+                        const resposta = await fetch(origem + rota, { method: 'POST', headers: {
+                            'Content-Type': 'application/json', ...(id ? { Authorization: 'Bearer ' + token(id) } : {})
+                        }, body: '{}' });
+                        assert.equal(resposta.status, id === 1 ? 410 : id === 2 ? 403 : 401, rota);
+                        if (id === 1) {
+                            assert.equal((await resposta.json()).code, 'VENDA_PRESENCIAL_DESATIVADA');
+                            assert.equal(resposta.headers.get('cache-control'), 'private, no-store');
+                        }
+                    }
+                }
+                const config = await fetch(origem + '/api/pagamentos/config', { headers: { Authorization: 'Bearer ' + token(1) } });
+                const capacidades = await config.json(); assert.equal(capacidades.checkout, true); assert.equal(capacidades.tap, false);
+                assert.equal((await fetch(origem + '/api/pagamentos/pedidos/7/checkout', { method: 'POST' })).status, 401);
+                assert.equal((await fetch(origem + '/api/pagamentos/confirmar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 400);
+                const html = await (await fetch(origem + '/admin.html')).text();
+                assert.doesNotMatch(html, /venda-rapida|venda-form|venda-novo-cliente/);
+                assert.equal((html.match(/data-painel-link=/g) || []).length, 4);
+                const script = await (await fetch(origem + '/js/pagamentos-admin.js')).text();
+                assert.doesNotMatch(script, /infinitepaydash:|vendas-rapidas|tap-conferencia|tap-trocar-form/);
+                for (const pagina of ['/meu-perfil.html', '/pagamento-retorno.html']) assert.equal((await fetch(origem + pagina)).status, 200);
+                console.log('PRESENCIAL_DESATIVADO_OK');
+            } finally { await new Promise(resolve => server.close(resolve)); }
+        })().catch(error => { console.error(error); process.exitCode = 1; });
+    `;
+    const resultado = spawnSync(process.execPath, ['-e', codigo], { cwd: root, encoding: 'utf8', timeout: 20000,
+        env: { ...process.env, NODE_ENV: 'production', DATABASE_URL: 'postgresql://teste:teste@localhost:1/teste',
+            JWT_SECRET: 'teste-desativacao-presencial', APP_URL: 'https://catalogo.example.test',
+            INFINITEPAY_HANDLE: 'davini-vinhos-finos', INFINITEPAY_API_KEY: 'inchk_teste_isolado',
+            CLOUDINARY_CLOUD_NAME: '', CLOUDINARY_API_KEY: '', CLOUDINARY_API_SECRET: '' } });
+    assert.equal(resultado.status, 0, resultado.stdout + resultado.stderr);
+    assert.match(resultado.stdout, /PRESENCIAL_DESATIVADO_OK/);
 });

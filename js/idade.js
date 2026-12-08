@@ -79,6 +79,7 @@ class IdadeManager {
         this.confirmacao = valor;
         this.salvarEstado();
         this.fecharModal();
+        window.dispatchEvent(new Event('idade:confirmada'));
     }
 
     podeComprarBebidaAlcoolica() {

@@ -465,13 +465,25 @@ antes do deploy desta versão. Ela cria os avisos na mesma transação do pedido
 gera notificações retroativas para pedidos antigos. Todas as consultas operacionais
 exigem administrador e desabilitam cache.
 
-## Pagamentos InfinitePay e venda rápida
+## Links individuais e cards do catálogo
+
+Cada rótulo pode ser compartilhado por `/?vinho=ID`. Ao abrir o endereço, o catálogo
+carrega e exibe a ficha no pop-up, respeitando a confirmação de idade. A ficha oferece
+compartilhamento nativo (ou cópia do link) e envio pelo WhatsApp. O link público contém
+somente a identificação do vinho. Vinhos ocultos ou inexistentes não abrem ficha.
+Os botões Voltar e Avançar acompanham a abertura do pop-up.
+
+Os cards usam imagens e espaçamentos mais compactos, mantendo nomes completos,
+botões de pelo menos 44 pixels e a grade de duas a cinco colunas. Não há mudança
+de banco ou configuração de hospedagem para publicar esses ajustes.
+
+## Pagamentos online InfinitePay
 
 O painel permite definir entrega/frete antes de gerar um checkout de uso único,
-compartilhar o link pelo WhatsApp e registrar vendas presenciais com os benefícios
-do cliente. A confirmação online consulta a API InfinitePay. O InfiniteTap é
-acionado pelo Android e, nesta versão, exige conferência do pagamento pelo
-administrador; o retorno físico ainda precisa ser validado no aparelho.
+e compartilhar o link pelo WhatsApp. A confirmação online consulta a API InfinitePay.
+Em 07/12/2026, a venda presencial e a comunicação com InfiniteTap foram desativadas
+no painel e bloqueadas no servidor. Os registros anteriores permanecem disponíveis
+para consulta. A desativação não exige migração SQL.
 
 Antes do deploy, execute a migração e configure as variáveis da conta da loja.
 Consulte [PAGAMENTOS-INFINITEPAY.md](PAGAMENTOS-INFINITEPAY.md) para ativação,

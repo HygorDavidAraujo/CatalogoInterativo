@@ -1,5 +1,13 @@
 # Pedidos assistidos e venda rápida — InfinitePay
 
+## Situação atual — 07/12/2026
+
+A pedido do responsável, a venda rápida presencial e a comunicação com InfiniteTap foram desativadas. O painel possui apenas Pedidos, Catálogo, Clientes e Configurações. As rotas antigas de venda rápida, acionamento, retomada, troca e conferência manual do Tap retornam 410 para administradores autenticados; abas antigas não conseguem iniciar essas operações. A configuração informa `tap: false`.
+
+O checkout online InfinitePay, frete, links Pix/crédito, confirmação por API e webhooks continuam disponíveis. Pedidos, pagamentos e tentativas presenciais anteriores permanecem no banco e no histórico; tentativas Tap pendentes são exibidas somente para consulta, com orientação de conferência diretamente na InfinitePay. Não é necessária migração SQL para esta desativação.
+
+As seções abaixo sobre venda rápida e InfiniteTap documentam a implementação anterior. O código interno foi preservado para referência; a aplicação publicada bloqueia essas rotas no servidor.
+
 Implementação local. A publicação continua pelo commit/push no GitHub e deploy da Vercel.
 
 ## Ativação

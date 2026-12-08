@@ -68,8 +68,8 @@ html { scroll-behavior: smooth; scroll-padding-top: 84px; scrollbar-gutter: stab
 .vinhos-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
 .vinho-card { min-width: 0; display: flex; flex-direction: column; border: 1px solid #e4ded7; border-radius: 16px; overflow: hidden; background: white; box-shadow: 0 4px 14px #2c181008; cursor: pointer; transition: box-shadow .2s, transform .2s; }
 .vinho-media { background: linear-gradient(145deg, #faf8f4, #fff); border-bottom: 1px solid #f0ebe4; }
-.vinho-imagem { display: block; width: 100%; height: 175px; padding: 14px; object-fit: contain; mix-blend-mode: multiply; }
-.vinho-info { padding: 12px; display: flex; flex-direction: column; align-items: stretch; gap: 8px; flex: 1; min-width: 0; }
+.vinho-imagem { display: block; width: 100%; height: 140px; padding: 10px; object-fit: contain; mix-blend-mode: multiply; }
+.vinho-info { padding: 10px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex: 1; min-width: 0; }
 .vinho-metadados { display: flex; flex-wrap: wrap; gap: 3px 8px; }
 .vinho-metadados .vinho-ano { color: #5b4e43; }
 .vinho-tipo { display: inline-flex; align-self: flex-start; width: fit-content; background: #eee7dc; color: #634729; padding: 3px 7px; border-radius: 4px; font-size: .7rem; text-transform: uppercase; font-weight: 700; letter-spacing: .025em; }
@@ -83,16 +83,22 @@ html { scroll-behavior: smooth; scroll-padding-top: 84px; scrollbar-gutter: stab
 .vinho-pais img { flex: 0 0 auto; object-fit: cover; border-radius: 2px; }
 .perfil-etiquetas { display: flex; gap: 5px; flex-wrap: wrap; list-style: none; margin: 3px 0; }
 .perfil-etiquetas li { color: #66523c; background: #f7f3ed; font-size: .68rem; padding: 3px 7px; border: 1px solid #eee5d9; border-radius: 12px; }
-.vinho-preco { display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; margin-top: auto; padding-top: 12px; color: var(--cor-primaria); }
+.vinho-preco { display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; color: var(--cor-primaria); }
 .preco-original { color: #7c7168; font-size: .8rem; font-weight: 400; }
 .vinho-preco .preco-final { font-size: 1.12rem; font-weight: 750; }
 .vinho-preco .badge-vip { font-size: .6rem; padding: 2px 5px; }
 .btn-detalhes { background: #fff; border: 1px solid #dfcdd6; border-radius: 8px; min-height: 44px; padding: 6px; color: var(--cor-primaria); font-size: .8rem; font-weight: 600; cursor: pointer; }
+.vinho-info > .btn-detalhes { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .btn-adicionar-carrinho { display: inline-flex; justify-content: center; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 10px 8px; border: 0; border-radius: 7px; background: var(--cor-primaria); color: white; font-size: .85rem; line-height: 1.3; font-weight: 650; cursor: pointer; }
 .btn-adicionar-carrinho:hover { background: #4b0625; }
 .vinhos-grid > .mensagem-vazio, .vinhos-grid > .mensagem-erro, .vinhos-grid > .loading-container { grid-column: 1 / -1; }
 /* Ficha: conteúdo rolável e compra fora da rolagem. */
 body.modal-vinho-aberto { overflow: hidden; }
+.ficha-compartilhar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.ficha-compartilhar .btn-detalhes { display: inline-flex; align-items: center; justify-content: center; padding: 8px 12px; text-decoration: none; }
+.ficha-compartilhar-feedback { flex-basis: 100%; font-size: .8rem; overflow-wrap: anywhere; }
+.ficha-compartilhar-feedback:empty, .link-vinho-feedback:empty { display: none; }
+.link-vinho-feedback:not(:empty) { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); width: min(90%, 600px); z-index: 900; background: #fff; color: #6b1c40; border: 1px solid #d9c6d0; padding: 1rem; border-radius: 10px; box-shadow: 0 4px 18px #0002; }
 .modal-content { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .close { min-width: 44px; min-height: 44px; display: grid; place-items: center; border: 0; background: white; border-radius: 50%; line-height: 1; }
 #modal-vinho .modal-content { display: flex; flex-direction: column; width: calc(100% - 20px); max-width: 960px; max-height: calc(100dvh - 20px); padding: 0; margin: 10px auto; border-radius: 14px; overflow: hidden; animation: fichaAparecer .18s ease; }
@@ -150,7 +156,7 @@ body.modal-vinho-aberto { overflow: hidden; }
 @media (min-width: 600px) {
     .container { padding-inline: 24px; }
     .vinhos-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-    .vinho-imagem { height: 205px; }
+    .vinho-imagem { height: 165px; }
     .catalogo-toolbar { grid-template-columns: minmax(0, 1fr) 240px; align-items: center; }
     .ordenacao-catalogo { flex-direction: column; align-items: stretch; gap: 2px; }
     .destaque-card { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
@@ -176,9 +182,9 @@ body.modal-vinho-aberto { overflow: hidden; }
 }
 @media (min-width: 1024px) {
     .vinhos-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
-    .vinho-info { padding: 16px; }
+    .vinho-info { padding: 12px; }
     .vinho-nome { font-size: 1rem; }
-    .vinho-imagem { height: 230px; }
+    .vinho-imagem { height: 180px; }
     .pagina-catalogo .hero { padding-block: 38px; }
     .catalogo { padding-block: 36px 56px; }
     .destaque-card { grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); }

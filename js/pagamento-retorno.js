@@ -8,7 +8,7 @@
     window.history.replaceState(null, '', window.location.pathname);
     if (params.has('tap')) {
         mensagem.textContent = 'Retorno do InfiniteTap recebido. Confira o resultado no aplicativo InfinitePay.';
-        detalhes.textContent = params.has('warning') ? 'O aplicativo retornou um aviso. A venda permanece sem confirmação no catálogo.' : 'A cobrança presencial deve ser conferida pelo administrador no pedido.';
+        detalhes.textContent = 'A integração presencial foi desativada. Confira qualquer cobrança anterior diretamente na sua conta InfinitePay. Os registros permanecem no histórico do pedido.';
         const nsu = params.get('nsu');
         if (nsu && /^[0-9a-f-]{36}$/i.test(nsu)) detalhes.textContent += ` Identificador para conferência: ${nsu}`;
         const voltar = document.getElementById('pagamento-voltar'); voltar.href = 'admin.html#pedidos-recebidos'; voltar.textContent = 'Voltar ao painel';

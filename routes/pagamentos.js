@@ -45,7 +45,7 @@ function tratar(handler) {
 router.get('/config', verificarAdminAuth, (req, res) => {
     try {
         const config = Pagamentos.configuracao();
-        res.json({ checkout: Boolean(config.apiKey), tap: true, handle: config.handle });
+        res.json({ checkout: Boolean(config.apiKey), tap: false, handle: config.handle });
     } catch (error) { res.json({ checkout: false, tap: false, mensagem: error.message }); }
 });
 

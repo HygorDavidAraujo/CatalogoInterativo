@@ -285,7 +285,7 @@ async function renderizarVinhos(filtro = 'todos', busca = '', ordenacao = 'padra
                     <p class="vinho-ano">${vinho.ano == null ? 'Sem safra' : `Safra ${vinho.ano}`}</p></div>
                     ${pais ? `<p class="vinho-pais">${bandeira ? `<img src="${bandeira}" alt="Bandeira" width="22" height="14" loading="lazy">` : ''}<span>${pais}</span></p>` : ''}
                     <p class="vinho-preco" data-preco-vinho="${vinho.id}">${renderizarPrecoVinho(vinhoOriginal)}</p>
-                    <button type="button" class="btn-detalhes" data-detalhes-vinho="${vinho.id}">Ver detalhes<span class="sr-only"> de ${vinho.nome}</span></button>
+                    <a class="btn-detalhes" href="/?vinho=${window.RenderSeguro.id(vinhoOriginal.id)}" data-detalhes-vinho="${vinho.id}">Ver detalhes<span class="sr-only"> de ${vinho.nome}</span></a>
                     <button class="btn btn-adicionar-carrinho" data-adicionar-vinho="${vinho.id}">
                         <i class="fas fa-shopping-cart"></i> Adicionar
                     </button>
@@ -296,6 +296,8 @@ async function renderizarVinhos(filtro = 'todos', busca = '', ordenacao = 'padra
     window.RenderSeguro.imagens(container);
     container.querySelectorAll('[data-detalhes-vinho]').forEach(button => {
         button.addEventListener('click', event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0) return;
+            event.preventDefault();
             event.stopPropagation();
             abrirModal(window.RenderSeguro.id(button.dataset.detalhesVinho));
         });
@@ -454,6 +456,7 @@ function abrirModal(id) {
     const whatsapp = String(vinhoManager.configuracoes.whatsapp || '5562981831483').replace(/\D/g, '');
     const atendimento = modalBody.querySelector('[data-consultar-vinho]');
     atendimento.href = `https://wa.me/${whatsapp}?text=${encodeURIComponent(`Olá! Gostaria de saber mais sobre ${original.nome}.`)}`;
+    window.linksVinhos?.configurarModal(original, modalBody);
     window.RenderSeguro.imagens(modalBody);
     if (modal.style.display !== 'block') {
         focoAnteriorFicha = document.activeElement;
@@ -464,6 +467,7 @@ function abrirModal(id) {
     modal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-vinho-aberto');
     modal.querySelector('.close')?.focus();
+    window.linksVinhos?.abriu(original.id);
 }
 
 function fecharModal() {
@@ -475,6 +479,7 @@ function fecharModal() {
     elementosInertes.forEach(([element, inert]) => { element.inert = inert; });
     elementosInertes = [];
     focoAnteriorFicha?.focus?.();
+    window.linksVinhos?.fechou();
 }
 
 // ===== FILTROS =====
@@ -750,6 +755,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
     }
+
+    window.linksVinhos?.iniciar();
 
     // Scroll suave para seções
     document.querySelectorAll('a[href^="#"]').forEach(anchor => {
