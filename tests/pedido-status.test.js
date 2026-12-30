@@ -42,11 +42,15 @@ function criarApi(options = {}) {
     const updates = [];
     const notificacoes = [];
     const pool = {
+        async connect() { return { query: (sql, params) => this.query(sql, params), release() {} }; },
         async query(sql, params) {
+            if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) return { rows: [] };
+            if (sql.startsWith('SELECT id, status FROM pedidos')) return { rows: pedidos.has(Number(params[0])) ? [{ ...pedidos.get(Number(params[0])) }] : [] };
+            if (sql.includes('FROM estoque_pedidos')) return { rows: [] };
             if (sql.includes('FROM sessoes_usuario s')) {
                 return { rows: [{ id: 7, email: 'admin@example.com', is_admin: options.admin !== false }] };
             }
-            if (sql.includes('UPDATE pedidos p SET status')) {
+            if (sql.includes('UPDATE pedidos SET status')) {
                 updates.push({ sql, params });
                 if (options.falharGravacao) throw new Error('Falha de banco simulada');
                 if (!estadosBanco.has(params[0])) throw new Error('Status recusado pelo schema PostgreSQL');

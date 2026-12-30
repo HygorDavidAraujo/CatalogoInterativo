@@ -138,12 +138,19 @@
                     <ul class="pedido-fila-itens">${p.itens.map(item => `<li><span>${Number(item.quantidade)} × ${item.vinho_nome}<small>${moeda(item.preco_unitario)} por unidade</small></span><strong>${moeda(item.subtotal)}</strong></li>`).join('')}</ul>
                     <p class="pedido-fila-total">Total do pedido: <strong>${moeda(p.total)}</strong></p>
                     ${p.observacoes ? `<p class="pedido-fila-obs"><strong>Observações:</strong> ${p.observacoes}</p>` : ''}
+                    ${pedido.estoque?.some(i => i.estado === 'pendente') ? '<p role="alert">Pagamento de cobrança antiga recebido com baixa de estoque pendente. Confira o total físico no cadastro do produto antes de regularizar.</p><button type="button" class="btn btn-secondary" data-regularizar-estoque>Regularizar baixa de estoque</button><p data-estoque-feedback role="status"></p>' : ''}
                     <form id="pedido-status-form" class="pedidos-filtros" data-status-atual="${atual.valor}">
                         <div><label for="pedido-novo-status">Status do pedido #${p.id}</label><select id="pedido-novo-status">${!atual.valor ? '<option value="" selected disabled>Status não reconhecido</option>' : ''}${window.PedidoStatus.opcoes.map(o => `<option value="${o.valor}" ${o.valor === atual.valor ? 'selected' : ''}>${o.label}</option>`).join('')}</select></div>
                         <button type="submit" class="btn btn-primary">Salvar status</button>
                     </form><p id="pedido-status-feedback" role="status"></p>
                     <section class="pedido-cobranca" id="pedido-cobranca" aria-label="Entrega e pagamento"></section>`;
                 window.pagamentosAdmin?.montar(pedido, painel.querySelector('#pedido-cobranca'));
+                painel.querySelector('[data-regularizar-estoque]')?.addEventListener('click', async event => {
+                    const button = event.currentTarget;
+                    button.disabled = true;
+                    try { await this.api(`/${id}/estoque`, { method: 'POST', body: '{}' }); await this.abrir(id); }
+                    catch (error) { painel.querySelector('[data-estoque-feedback]').textContent = error.message; button.disabled = false; }
+                });
                 painel.querySelector('[data-fechar-pedido]').addEventListener('click', () => this.fechar());
                 painel.querySelector('.pedido-cliente-link').addEventListener('click', event => {
                     if (!window.clientesPainel) return;

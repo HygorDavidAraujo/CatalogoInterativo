@@ -60,11 +60,13 @@ test('edição usa a URL original no formulário e preserva alterações persona
     const legado = config.optimizeCloudinaryUrl(original, 'card');
     const vinho = { id: 1, nome: 'Merlot', tipo: 'tinto', uva: 'Merlot', ano: 2024, preco: 100,
         imagem: config.optimizeCloudinaryUrl(legado, 'card'), imagemOriginal: legado, ficha_tecnica: {} };
-    const context = { window: { ...config, FichaVinho: require('../js/ficha-vinho'), resolverUrlImagem: value => value },
+    const context = { window: { ...config, FichaVinho: require('../js/ficha-vinho'), resolverUrlImagem: value => value,
+        authManager: { obterToken: () => 'token-teste' } },
         document: { addEventListener() {}, querySelector: () => null, getElementById(id) {
             if (!fields.has(id)) fields.set(id, { value: '', style: {}, scrollIntoView() {} });
             return fields.get(id);
-        } }, console: { log() {} }, vinhoManager: { getVinhoPorId: () => vinho } };
+        } }, console: { log() {} }, vinhoManager: { getVinhoPorId: () => vinho }, API_URL: '/api',
+        getAuthHeaders: () => ({}), fetch: async () => ({ ok: true, json: async () => ({ estoque_fisico: 10, estoque_versao: 0, reservado: 0 }) }) };
     vm.createContext(context);
     vm.runInContext(fs.readFileSync(path.join(root, 'js/api-admin.js'), 'utf8'), context);
     await context.editarVinho(1);

@@ -270,8 +270,12 @@ Cadastro e edição usam as mesmas restrições: nome de 3 a 200 caracteres, uva
 com até duas casas decimais. Uva é obrigatória no cadastro; informe o ano ou
 `null` para produto sem safra. A edição parcial preserva os campos não informados. Os seis
 tipos aceitos correspondem aos tipos do banco. `suco_integral` é apenas um filtro
-que agrupa os dois tipos de suco, e não um tipo de produto gravável. `estoque` não
-é aceito como campo de gravação, pois ainda não existe controle de estoque no banco.
+que agrupa os dois tipos de suco, e não um tipo de produto gravável. O estoque é
+gravado em `estoque_fisico`, como total absoluto de unidades, com `estoque_versao`
+na edição para proteger alterações simultâneas.
+
+Para ativar e operar reservas, baixa por pagamento e reposição manual, consulte
+[Controle de estoque](docs/controle-estoque.md).
 
 Benefícios percentuais aceitam valores de 0 a 100; descontos fixos aceitam valores
 não negativos, com até duas casas decimais. Cadastro e edição validam também nome,
@@ -476,6 +480,13 @@ Os botões Voltar e Avançar acompanham a abertura do pop-up.
 Os cards usam imagens e espaçamentos mais compactos, mantendo nomes completos,
 botões de pelo menos 44 pixels e a grade de duas a cinco colunas. Não há mudança
 de banco ou configuração de hospedagem para publicar esses ajustes.
+
+No celular, a altura da foto acompanha a altura disponível da tela. O card prioriza
+nome, origem/volume e preço, com detalhes e carrinho lado a lado; uvas, safra,
+produtor e perfil sensorial permanecem na ficha. O botão de carrinho usa um ícone
+com nome acessível. A grade foi validada com duas linhas completas em telas de
+320×568 a 430×932, usando os rótulos de teste. Nomes maiores, zoom e preferências
+de tamanho de texto podem aumentar a altura para preservar a leitura.
 
 ## Pagamentos online InfinitePay
 

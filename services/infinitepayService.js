@@ -139,6 +139,8 @@ async function salvarEntrega(pool, id, dados) {
     });
 }
 
+const Estoque = require('./estoqueService');
+
 async function preparar(pool, pedidoId, metodo, opcoes = {}) {
     const config = configuracao();
     if (metodo === 'checkout' && !config.apiKey) throw new ErroPedido('Configure a chave da API InfinitePay no servidor para emitir links de uso único.', 503);
@@ -171,6 +173,7 @@ async function preparar(pool, pedidoId, metodo, opcoes = {}) {
                 return existente;
             }
         } else if (opcoes.trocar_apos_falha) throw new ErroPedido('A tentativa anterior não foi encontrada. Reabra o pedido.');
+        await Estoque.reservarPedidoExistente(client, p);
         const id = randomUUID();
         const expira = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
         let payload;
@@ -262,6 +265,7 @@ async function registrarPago(pool, pagamento, nsu, slug, tipo, adminId = null) {
         }
         await client.query(`UPDATE pagamentos SET status = 'pago', transaction_nsu = $2, slug = $3,
             confirmacao = $4, confirmado_por = $5, pago_em = CURRENT_TIMESTAMP WHERE id = $1`, [pagamento.id, nsu, slug, tipo, adminId]);
+        await Estoque.baixarPedido(client, pedido);
         await client.query("UPDATE pedidos SET status = 'confirmado' WHERE id = $1 AND status IN ('pendente','aguardando_pagamento')", [pedido.id]);
         return { pago: true, novo: true, pedidoId: pedido.id, cancelado: pedido.status === 'cancelado' };
     });

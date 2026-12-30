@@ -279,21 +279,24 @@ async function renderizarVinhos(filtro = 'todos', busca = '', ordenacao = 'padra
                 <div class="vinho-info">
                     <span class="vinho-tipo tipo-${vinho.tipo}">${capitalizar(vinho.tipo)}</span>
                     <h3 class="vinho-nome">${vinho.nome}</h3>
+                    <p class="vinho-resumo-mobile">${[pais, volumeVinho(ficha)].filter(Boolean).join(' · ')}</p>
                     ${complemento ? `<p class="vinho-complemento">${complemento}</p>` : ''}
                     ${etiquetasPerfil(ficha)}
                     <div class="vinho-metadados"><p class="vinho-uva">${vinho.uva}</p>
                     <p class="vinho-ano">${vinho.ano == null ? 'Sem safra' : `Safra ${vinho.ano}`}</p></div>
                     ${pais ? `<p class="vinho-pais">${bandeira ? `<img src="${bandeira}" alt="Bandeira" width="22" height="14" loading="lazy">` : ''}<span>${pais}</span></p>` : ''}
                     <p class="vinho-preco" data-preco-vinho="${vinho.id}">${renderizarPrecoVinho(vinhoOriginal)}</p>
+                    <p class="vinho-estoque" data-estoque-vinho="${vinho.id}">Consultando estoque…</p>
                     <a class="btn-detalhes" href="/?vinho=${window.RenderSeguro.id(vinhoOriginal.id)}" data-detalhes-vinho="${vinho.id}">Ver detalhes<span class="sr-only"> de ${vinho.nome}</span></a>
-                    <button class="btn btn-adicionar-carrinho" data-adicionar-vinho="${vinho.id}">
-                        <i class="fas fa-shopping-cart"></i> Adicionar
+                    <button class="btn btn-adicionar-carrinho" data-adicionar-vinho="${vinho.id}" data-comprar-vinho="${vinho.id}" disabled aria-label="Adicionar ${vinho.nome} ao carrinho">
+                        <i class="fas fa-shopping-cart" aria-hidden="true"></i> <span class="btn-adicionar-texto">Adicionar</span>
                     </button>
                 </div>
             </div>
         `;
     }).join('');
     window.RenderSeguro.imagens(container);
+    window.estoqueManager?.atualizarCards();
     container.querySelectorAll('[data-detalhes-vinho]').forEach(button => {
         button.addEventListener('click', event => {
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0) return;
@@ -303,11 +306,11 @@ async function renderizarVinhos(filtro = 'todos', busca = '', ordenacao = 'padra
         });
     });
     container.querySelectorAll('[data-adicionar-vinho]').forEach(button => {
-        button.addEventListener('click', event => {
+        button.addEventListener('click', async event => {
             event.stopPropagation();
             const id = window.RenderSeguro.id(button.dataset.adicionarVinho);
             const vinho = id && vinhoManager.getVinhoPorId(id);
-            if (vinho) window.carrinhoManager.adicionarItem(vinho);
+            if (vinho) await window.carrinhoManager.adicionarItem(vinho);
         });
     });
 
@@ -365,8 +368,9 @@ async function renderizarDestaqueSemana() {
                     ${etiquetasPerfil(ficha)}
                     <p class="destaque-descricao">${ficha.resumo || 'Conheça as uvas, a origem e as sugestões de harmonização deste rótulo.'}</p>
                     <div class="destaque-preco" data-preco-vinho="${vinho.id}">${renderizarPrecoVinho(vinho)}</div>
+                    <p class="vinho-estoque" data-estoque-vinho="${vinho.id}">Consultando estoque…</p>
                     <div class="destaque-acoes">
-                        <button class="btn btn-adicionar-carrinho" data-destaque-adicionar>
+                        <button class="btn btn-adicionar-carrinho" data-destaque-adicionar data-comprar-vinho="${vinho.id}" disabled>
                             <i class="fas fa-shopping-cart"></i> Adicionar
                         </button>
                         <button class="btn btn-outline" data-destaque-detalhes>
@@ -377,10 +381,11 @@ async function renderizarDestaqueSemana() {
             </div>
         `;
         window.RenderSeguro.imagens(container);
-        container.querySelector('[data-destaque-adicionar]').addEventListener('click', event => {
+        window.estoqueManager?.atualizarCards();
+        container.querySelector('[data-destaque-adicionar]').addEventListener('click', async event => {
             event.stopPropagation();
             const original = vinhoManager.getVinhoPorId(window.RenderSeguro.id(vinho.id));
-            if (original) window.carrinhoManager.adicionarItem(original);
+            if (original) await window.carrinhoManager.adicionarItem(original);
         });
         container.querySelector('[data-destaque-detalhes]').addEventListener('click', event => {
             event.stopPropagation();
@@ -443,14 +448,16 @@ function abrirModal(id) {
     `;
     compra.innerHTML = `
         <div class="modal-preco" data-preco-vinho="${vinho.id}" aria-live="polite">${renderizarPrecoVinho(original)}</div>
+        <p class="vinho-estoque" data-estoque-vinho="${vinho.id}">Consultando estoque…</p>
         <label class="ficha-quantidade" for="quantidade-ficha">Quantidade<input type="number" id="quantidade-ficha" min="1" max="999" step="1" value="1" inputmode="numeric" required></label>
-        <button type="button" class="btn-adicionar-carrinho" data-ficha-adicionar><i class="fas fa-shopping-cart" aria-hidden="true"></i> Adicionar ao carrinho</button>
+        <button type="button" class="btn-adicionar-carrinho" data-ficha-adicionar data-comprar-vinho="${vinho.id}" disabled><i class="fas fa-shopping-cart" aria-hidden="true"></i> Adicionar ao carrinho</button>
     `;
     compra.hidden = false;
-    compra.querySelector('[data-ficha-adicionar]').addEventListener('click', () => {
+    window.estoqueManager?.atualizarCards();
+    compra.querySelector('[data-ficha-adicionar]').addEventListener('click', async () => {
         const input = document.getElementById('quantidade-ficha');
         if (!input.reportValidity()) return;
-        const adicionado = window.carrinhoManager.adicionarItem(original, Number(input.value));
+        const adicionado = await window.carrinhoManager.adicionarItem(original, Number(input.value));
         if (adicionado) { fecharModal(); window.carrinhoManager.abrirCarrinho(); }
     });
     const whatsapp = String(vinhoManager.configuracoes.whatsapp || '5562981831483').replace(/\D/g, '');

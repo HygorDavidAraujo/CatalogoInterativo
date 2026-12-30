@@ -67,6 +67,7 @@ async function enviarPedido(body, options = {}) {
         '../config/database': { pool: banco.pool }
     }, { process: { env: { JWT_SECRET: secret } } });
     const router = carregarModulo('routes/pedidos.js', {
+        '../services/estoqueService': { validarReservaPedido: async () => {}, transferirReserva: async () => {} },
         '../config/database': { pool: banco.pool },
         '../services/pedidoEmailService': { async notificarPedido(pool, id, evento) {
             assert.equal(banco.queries.at(-1).sql, 'COMMIT');
@@ -80,7 +81,7 @@ async function enviarPedido(body, options = {}) {
     });
     const req = {
         method: 'POST', url: '/', originalUrl: '/api/pedidos',
-        headers: token ? { authorization: `Bearer ${token}` } : {},
+        headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'x-carrinho-token': '11111111-1111-4111-8111-111111111111' },
         body: structuredClone(body), params: {}, query: {}
     };
     const response = await new Promise((resolve, reject) => {

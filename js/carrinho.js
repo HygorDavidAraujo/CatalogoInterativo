@@ -8,6 +8,7 @@ class CarrinhoManager {
     getAuthHeaders() {
         const token = window.authManager?.obterToken?.() || localStorage.getItem('jwt_token');
         const headers = { 'Content-Type': 'application/json' };
+        if (window.estoqueManager) headers['X-Carrinho-Token'] = window.estoqueManager.token;
         if (token) headers['Authorization'] = `Bearer ${token}`;
         return headers;
     }
@@ -15,7 +16,8 @@ class CarrinhoManager {
     carregarCarrinho() {
         const carrinhoSalvo = localStorage.getItem('carrinho');
         if (carrinhoSalvo) {
-            this.itens = JSON.parse(carrinhoSalvo);
+            try { const itens = JSON.parse(carrinhoSalvo); this.itens = Array.isArray(itens) ? itens : []; }
+            catch (_) { this.itens = []; }
         }
         this.itens = this.itens.map(item => ({
             ...item,
@@ -56,6 +58,7 @@ class CarrinhoManager {
             return false;
         }
 
+        if (window.estoqueManager) return window.estoqueManager.adicionar(vinho, quantidade);
         const itemExistente = this.itens.find(item => item.id === vinho.id);
         
         if (itemExistente) {
@@ -85,11 +88,13 @@ class CarrinhoManager {
     }
 
     removerItem(id) {
+        if (window.estoqueManager) return window.estoqueManager.quantidade(id, 0);
         this.itens = this.itens.filter(item => item.id !== id);
         this.salvarCarrinho();
     }
 
     atualizarQuantidade(id, quantidade) {
+        if (window.estoqueManager) return window.estoqueManager.quantidade(id, quantidade);
         const item = this.itens.find(item => item.id === id);
         if (item) {
             if (quantidade <= 0) {
@@ -102,6 +107,7 @@ class CarrinhoManager {
     }
 
     limparCarrinho() {
+        if (window.estoqueManager) return window.estoqueManager.substituir([]);
         this.itens = [];
         this.salvarCarrinho();
     }
@@ -220,6 +226,8 @@ class CarrinhoManager {
 
     async finalizarPedido() {
         if (this.finalizandoPedido) return;
+        if (window.estoqueManager && !(await window.estoqueManager.prepararPedido())) return;
+        if (this.finalizandoPedido) return;
         if (this.itens.length === 0) {
             alert('Seu carrinho está vazio!');
             return;
@@ -321,7 +329,8 @@ class CarrinhoManager {
             const urlWhatsApp = `https://wa.me/${whatsapp}?text=${mensagemCodificada}`;
 
             // Limpar carrinho
-            this.limparCarrinho();
+            if (window.estoqueManager) await window.estoqueManager.aposPedido();
+            else this.limparCarrinho();
             
             // Abrir WhatsApp
             window.open(urlWhatsApp, '_blank');
@@ -334,6 +343,7 @@ class CarrinhoManager {
         } finally {
             this.finalizandoPedido = false;
             if (btnFinalizar) btnFinalizar.disabled = false;
+            window.estoqueManager?.atualizarCards();
         }
     }
 

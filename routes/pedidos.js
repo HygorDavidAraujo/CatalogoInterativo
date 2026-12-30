@@ -4,6 +4,7 @@ const { pool } = require('../config/database');
 const { verificarAutenticacao, verificarAdminAuth } = require('../middleware/auth');
 const { validatePedido, validatePedidoStatus, validateId, validateClienteId } = require('../middleware/validators');
 const { calcularPedido, ErroPedido } = require('../services/pedidoService');
+const Estoque = require('../services/estoqueService');
 const PedidoStatus = require('../js/pedido-status');
 const { notificarPedido } = require('../services/pedidoEmailService');
 const { enviarPushPedido } = require('../services/pushService');
@@ -58,11 +59,17 @@ router.post('/', verificarAutenticacao, validatePedido, async (req, res) => {
             return res.status(403).json({ error: 'Acesso negado: você só pode criar pedidos para sua conta' });
         }
 
+        const tokenCarrinho = req.headers['x-carrinho-token'];
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tokenCarrinho || '')) {
+            return res.status(400).json({ error: 'Atualize a página e reserve os produtos no carrinho antes de enviar o pedido.' });
+        }
+
         const client = await pool.connect();
         let pedidoId;
         let pedidoCalculado;
         try {
             await client.query('BEGIN');
+            await Estoque.validarReservaPedido(client, tokenCarrinho, itens);
             pedidoCalculado = await calcularPedido(client, usuarioId, itens);
             const result = await client.query(
                 'INSERT INTO pedidos (usuario_id, total, observacoes) VALUES ($1, $2, $3) RETURNING id',
@@ -76,6 +83,7 @@ router.post('/', verificarAutenticacao, validatePedido, async (req, res) => {
                     [pedidoId, item.id, item.nome, item.quantidade, item.preco, item.subtotal]
                 );
             }
+            await Estoque.transferirReserva(client, tokenCarrinho, pedidoId);
             await client.query('COMMIT');
         } catch (error) {
             await client.query('ROLLBACK');
@@ -159,7 +167,8 @@ router.get('/recebidos', verificarAdminAuth, semCache, async (req, res) => {
 router.get('/:id', verificarAdminAuth, semCache, validateId, async (req, res) => {
     try {
         const { rows } = await pool.query(`SELECT p.*, u.nome_completo, u.email, u.telefone,
-            COALESCE((SELECT json_agg(i ORDER BY i.id) FROM pedidos_itens i WHERE i.pedido_id = p.id), '[]'::json) AS itens
+            COALESCE((SELECT json_agg(i ORDER BY i.id) FROM pedidos_itens i WHERE i.pedido_id = p.id), '[]'::json) AS itens,
+            COALESCE((SELECT json_agg(e ORDER BY e.vinho_id) FROM estoque_pedidos e WHERE e.pedido_id = p.id), '[]'::json) AS estoque
             FROM pedidos p JOIN usuarios u ON u.id = p.usuario_id WHERE p.id = $1`, [req.params.id]);
         if (!rows.length) return res.status(404).json({ error: 'Pedido não encontrado' });
         res.json({ ...rows[0], status: PedidoStatus.normalizar(rows[0].status) });
@@ -196,19 +205,30 @@ router.get('/', verificarAdminAuth, async (req, res) => {
 });
 
 // PUT - Atualizar status do pedido (apenas admin)
+router.post('/:id/estoque', verificarAdminAuth, validateId, async (req, res) => {
+    try { res.json(await Estoque.regularizarPedido(pool, req.params.id)); }
+    catch (error) {
+        if (error instanceof ErroPedido) return res.status(error.statusCode).json({ error: error.message });
+        console.error('[estoque] Falha ao regularizar baixa:', error.code || error.name);
+        res.status(500).json({ error: 'Não foi possível regularizar o estoque.' });
+    }
+});
+
 router.put('/:id/status', verificarAdminAuth, validateId, validatePedidoStatus, async (req, res) => {
     try {
         const { id } = req.params;
         const { status } = req.body;
 
-        const { rows } = await pool.query(
-            `WITH anterior AS (
-                SELECT id, status FROM pedidos WHERE id = $2 FOR UPDATE
-            )
-            UPDATE pedidos p SET status = $1 FROM anterior a WHERE p.id = a.id
-            RETURNING p.id, p.status, a.status AS status_anterior`,
-            [status, id]
-        );
+        const rows = await Estoque.transacao(pool, async client => {
+            const atual = (await client.query('SELECT id, status FROM pedidos WHERE id = $1 FOR UPDATE', [id])).rows[0];
+            if (!atual) return [];
+            if (atual.status === 'cancelado' && status !== 'cancelado') {
+                throw new ErroPedido('Pedidos cancelados não podem ser reabertos. Crie um novo pedido para reservar o estoque novamente.');
+            }
+            if (status === 'cancelado') await Estoque.cancelarPedido(client, atual.id);
+            await client.query('UPDATE pedidos SET status = $1 WHERE id = $2', [status, id]);
+            return [{ id: atual.id, status, status_anterior: atual.status }];
+        });
 
         if (rows.length === 0) {
             return res.status(404).json({ error: 'Pedido não encontrado' });
@@ -219,6 +239,7 @@ router.put('/:id/status', verificarAdminAuth, validateId, validatePedidoStatus, 
         }
         res.json({ success: true, message: 'Status atualizado', pedidoId: rows[0].id, status: rows[0].status });
     } catch (error) {
+        if (error instanceof ErroPedido) return res.status(error.statusCode).json({ error: error.message });
         console.error('Erro ao atualizar status:', error);
         res.status(500).json({ error: 'Erro ao atualizar status' });
     }

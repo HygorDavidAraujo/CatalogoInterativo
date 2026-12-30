@@ -97,6 +97,7 @@ app.use('/api/vinhos', vinhosRoutes);
 app.use('/api/configuracoes', configuracoesRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/pedidos', pedidosRoutes);
+app.use('/api/estoque', require('./routes/estoque'));
 app.use('/api/beneficios', beneficiosRoutes);
 app.use('/api/notificacoes', require('./routes/notificacoes'));
 const { desativada, bloquearInfiniteTap } = require('./middleware/presencial-desativado');

@@ -615,11 +615,13 @@ function configurarFormulario() {
                 guarda: document.getElementById('guarda').value.trim(),
                 harmonizacao: document.getElementById('harmonizacao').value.trim(),
                 descricao: document.getElementById('descricao').value.trim(),
-                preco: document.getElementById('preco').value
+                preco: document.getElementById('preco').value,
+                estoque_fisico: document.getElementById('estoque-fisico').value
             };
             console.log('Dados coletados do vinho:', dadosVinho);
 
             Object.entries(dadosVinho).forEach(([campo, valor]) => formData.append(campo, valor));
+            if (idEmEnvio) formData.append('estoque_versao', document.getElementById('estoque-versao').value);
             formData.append('ficha_tecnica', JSON.stringify(lerFichaTecnica()));
             const ativo = document.getElementById('ativo').checked;
             formData.append('ativo', ativo);
@@ -710,6 +712,7 @@ function limparFormulario() {
     preencherFichaTecnica({});
     const form = document.getElementById('form-vinho');
     form.reset();
+    document.getElementById('estoque-reservado').textContent = '';
     
     vinhoEmEdicao = null;
     imagemUpload = null;
@@ -753,8 +756,15 @@ async function editarVinho(id) {
         mostrarMensagem('Aguarde o envio do produto atual terminar.', 'erro');
         return;
     }
-    const vinho = vinhoManager.getVinhoPorId(id);
+    let vinho = vinhoManager.getVinhoPorId(id);
     if (!vinho) return;
+    try {
+        const response = await fetch(`${API_URL}/estoque/produto/${id}`, { headers: getAuthHeaders(), cache: 'no-store' });
+        const estoque = await response.json();
+        if (!response.ok) throw new Error(estoque.error || 'Não foi possível consultar o estoque.');
+        vinho = { ...vinho, ...estoque };
+        document.getElementById('estoque-reservado').textContent = `${estoque.reservado} reservadas · ${estoque.estoque_fisico - estoque.reservado} disponíveis para novas compras.`;
+    } catch (error) { mostrarMensagem(error.message, 'erro'); return; }
     const imagemOriginal = window.getOriginalCloudinaryUrl
         ? window.getOriginalCloudinaryUrl(vinho.imagemOriginal || vinho.imagem)
         : vinho.imagemOriginal || vinho.imagem;
@@ -786,6 +796,8 @@ async function editarVinho(id) {
     document.getElementById('harmonizacao').value = vinho.harmonizacao || '';
     document.getElementById('descricao').value = vinho.descricao || '';
     document.getElementById('preco').value = vinho.preco;
+    document.getElementById('estoque-fisico').value = vinho.estoque_fisico;
+    document.getElementById('estoque-versao').value = vinho.estoque_versao;
     document.getElementById('ativo').checked = isVinhoAtivo(vinho.ativo); // Trata valores do MySQL (0/1)
 
     // Mostrar imagem atual

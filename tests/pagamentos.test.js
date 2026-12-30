@@ -42,6 +42,8 @@ test('pedidos assistidos, InfinitePay e venda rápida com PostgreSQL e provedor 
     await db.exec(descontosMigration); await db.exec(descontosMigration);
     const tentativasMigration = fs.readFileSync(path.join(root, 'database/migrations/20261120_troca_pagamento_tap.sql'), 'utf8');
     await db.exec(tentativasMigration); await db.exec(tentativasMigration);
+    await db.exec(fs.readFileSync(path.join(root, 'database/migrations/20261230_controle_estoque.sql'), 'utf8'));
+    await db.exec('UPDATE vinhos SET estoque_fisico = 10000');
     assert.equal((await db.query('SELECT total, frete FROM pedidos WHERE id = 1')).rows[0].total, '180.00');
     let tail = Promise.resolve();
     const pool = { async query(sql, params) { await tail; return db.query(sql, params); }, async connect() {

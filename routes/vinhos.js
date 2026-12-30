@@ -86,8 +86,8 @@ router.post('/', verificarAdminAuth, uploadLimiter, upload.single('imagem'), val
     const ativoBoolean = ativo === 'true' || ativo === true || ativo === '1';
 
     const result = await pool.query(
-        'INSERT INTO vinhos (nome, tipo, uva, pais_origem, pais_codigo, bandeira_url, ano, guarda, harmonizacao, descricao, preco, imagem, ativo, ficha_tecnica) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb) RETURNING id',
-        [nome, tipo, uva, pais_origem || null, pais_codigo || null, bandeira_url || null, ano, guarda || '', harmonizacao || '', descricao || '', preco, imagemPath, ativoBoolean, JSON.stringify(req.body.ficha_tecnica || {})]
+        'INSERT INTO vinhos (nome, tipo, uva, pais_origem, pais_codigo, bandeira_url, ano, guarda, harmonizacao, descricao, preco, imagem, ativo, ficha_tecnica, estoque_fisico) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15) RETURNING id',
+        [nome, tipo, uva, pais_origem || null, pais_codigo || null, bandeira_url || null, ano, guarda || '', harmonizacao || '', descricao || '', preco, imagemPath, ativoBoolean, JSON.stringify(req.body.ficha_tecnica || {}), req.body.estoque_fisico ?? 0]
     );
 
     const id = result.rows[0].id;
@@ -105,6 +105,10 @@ router.put('/:id', verificarAdminAuth, uploadLimiter, validateId, upload.single(
     req.etapaOperacao = 'atualizar-vinho';
     const { nome, tipo, uva, pais_origem, pais_codigo, bandeira_url, ano, guarda, harmonizacao, descricao, preco, imagemUrl, ativo, removerImagem } = req.body;
     const id = req.params.id;
+
+    if (req.body.estoque_fisico !== undefined && req.body.estoque_versao === undefined) {
+        throw new AppError('Reabra o cadastro antes de atualizar o estoque.', 409);
+    }
 
     // Buscar vinho atual
     const { rows: vinhoAtual } = await pool.query('SELECT * FROM vinhos WHERE id = $1', [id]);
@@ -124,17 +128,8 @@ router.put('/:id', verificarAdminAuth, uploadLimiter, validateId, upload.single(
     // Determinar qual imagem usar
     let imagemPath = vinhoAtual[0].imagem;
 
-    // Remoção explícita da imagem atual
-    if (deveRemoverImagem && vinhoAtual[0].imagem && vinhoAtual[0].imagem.includes('cloudinary.com')) {
-        try {
-            const urlParts = vinhoAtual[0].imagem.split('/');
-            const publicIdWithExt = urlParts[urlParts.length - 1];
-            const publicId = `vinhos/${publicIdWithExt.split('.')[0]}`;
-            await cloudinary.uploader.destroy(publicId);
-        } catch (err) {
-            logger.warn('Erro ao deletar imagem antiga do Cloudinary:', err.message);
-        }
-    }
+    // Só apagar a imagem anterior depois da gravação: uma disputa de estoque pode recusar a edição.
+    const excluirImagemAnterior = (deveRemoverImagem || req.file) && vinhoAtual[0].imagem?.includes('cloudinary.com');
 
     if (deveRemoverImagem) {
         imagemPath = null; // guardar NULL no banco quando remover
@@ -142,18 +137,6 @@ router.put('/:id', verificarAdminAuth, uploadLimiter, validateId, upload.single(
 
     if (req.file) {
         imagemPath = req.file.path;
-        
-        // Deletar imagem antiga do Cloudinary se existir e ainda não removida
-        if (!deveRemoverImagem && vinhoAtual[0].imagem && vinhoAtual[0].imagem.includes('cloudinary.com')) {
-            try {
-                const urlParts = vinhoAtual[0].imagem.split('/');
-                const publicIdWithExt = urlParts[urlParts.length - 1];
-                const publicId = `vinhos/${publicIdWithExt.split('.')[0]}`;
-                await cloudinary.uploader.destroy(publicId);
-            } catch (err) {
-                logger.warn('Erro ao deletar imagem antiga do Cloudinary:', err.message);
-            }
-        }
     } else if (imagemUrl) {
         imagemPath = imagemUrl;
     }
@@ -164,8 +147,8 @@ router.put('/:id', verificarAdminAuth, uploadLimiter, validateId, upload.single(
         ativoBoolean = ativo === 'true' || ativo === true || ativo === '1';
     }
 
-    await pool.query(
-        'UPDATE vinhos SET nome = $1, tipo = $2, uva = $3, pais_origem = $4, pais_codigo = $5, bandeira_url = $6, ano = $7, guarda = $8, harmonizacao = $9, descricao = $10, preco = $11, imagem = $12, ativo = $13, ficha_tecnica = COALESCE(ficha_tecnica, \'{}\'::jsonb) || $14::jsonb WHERE id = $15',
+    const alteracao = await pool.query(
+        'UPDATE vinhos SET nome = $1, tipo = $2, uva = $3, pais_origem = $4, pais_codigo = $5, bandeira_url = $6, ano = $7, guarda = $8, harmonizacao = $9, descricao = $10, preco = $11, imagem = $12, ativo = $13, ficha_tecnica = COALESCE(ficha_tecnica, \'{}\'::jsonb) || $14::jsonb, estoque_fisico = COALESCE($16::int, estoque_fisico) WHERE id = $15 AND ($17::int IS NULL OR estoque_versao = $17) RETURNING id',
         [
             nome ?? vinhoAtual[0].nome,
             tipo ?? vinhoAtual[0].tipo,
@@ -181,9 +164,21 @@ router.put('/:id', verificarAdminAuth, uploadLimiter, validateId, upload.single(
             imagemPath !== undefined ? imagemPath : vinhoAtual[0].imagem,
             ativoBoolean,
             JSON.stringify(req.body.ficha_tecnica || {}),
-            id
+            id,
+            req.body.estoque_fisico ?? null,
+            req.body.estoque_fisico !== undefined ? req.body.estoque_versao : null
         ]
     );
+
+    if (req.body.estoque_fisico !== undefined && !alteracao.rows.length) {
+        throw new AppError('O estoque mudou durante a edição. Reabra o produto, confira a quantidade atual e tente novamente.', 409);
+    }
+    if (excluirImagemAnterior) {
+        try {
+            const arquivo = vinhoAtual[0].imagem.split('/').pop();
+            await cloudinary.uploader.destroy(`vinhos/${arquivo.split('.')[0]}`);
+        } catch (error) { logger.warn('Erro ao deletar imagem antiga do Cloudinary:', error.message); }
+    }
 
     const { rows: vinhoAtualizado } = await pool.query('SELECT * FROM vinhos WHERE id = $1', [id]);
     
@@ -205,6 +200,13 @@ router.delete('/:id', verificarAdminAuth, validateId, catchAsync(async (req, res
         throw new AppError('Vinho não encontrado', 404);
     }
 
+    // Excluir primeiro no banco: produtos com histórico devem ser apenas inativados.
+    try { await pool.query('DELETE FROM vinhos WHERE id = $1', [id]); }
+    catch (error) {
+        if (error.code === '23503') throw new AppError('Este produto tem pedidos ou movimentações. Inative-o para preservar o histórico.', 409);
+        throw error;
+    }
+
     // Deletar imagem do Cloudinary se existir
     if (vinho[0].imagem && vinho[0].imagem.includes('cloudinary.com')) {
         try {
@@ -217,8 +219,6 @@ router.delete('/:id', verificarAdminAuth, validateId, catchAsync(async (req, res
         }
     }
 
-    await pool.query('DELETE FROM vinhos WHERE id = $1', [id]);
-    
     // Invalidar cache
     await cacheService.invalidateVinhosCache();
     logger.info(`Vinho deletado: ${vinho[0].nome} (ID: ${id})`);

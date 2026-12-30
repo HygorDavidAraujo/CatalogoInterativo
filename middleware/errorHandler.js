@@ -111,6 +111,9 @@ const catchAsync = (fn) => {
  * Transformar erros comuns do PostgreSQL em erros operacionais
  */
 const handlePostgresError = (err) => {
+    if (err.code === 'P0001' && err.message.includes('ESTOQUE_MENOR_QUE_RESERVADO')) {
+        return new AppError('A quantidade física não pode ser menor que as unidades reservadas. Revise os carrinhos e pedidos em aberto.', 409);
+    }
     if (err.code === '23505') {
         return new AppError('Este registro já existe no sistema', 409);
     }

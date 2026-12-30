@@ -643,8 +643,12 @@ class PerfilManager {
                 });
             }
             if (!itensAtuais.size) throw new Error('Os produtos deste pedido não estão mais disponíveis.');
-            carrinho.itens = [...itensAtuais.values()];
-            carrinho.salvarCarrinho();
+            if (window.estoqueManager) {
+                if (!(await window.estoqueManager.substituir([...itensAtuais.values()]))) return;
+            } else {
+                carrinho.itens = [...itensAtuais.values()];
+                carrinho.salvarCarrinho();
+            }
             this.mostrarMensagem(indisponiveis
                 ? 'Carrinho atualizado com os produtos disponíveis. Alguns itens não estão mais à venda.'
                 : 'Carrinho atualizado com os preços atuais. Revise os itens antes de finalizar.', 'sucesso');

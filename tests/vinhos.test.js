@@ -439,6 +439,8 @@ function criarFormulario(fetchImpl, options = {}) {
         fields[id] = { value, checked: key === 'ativo', disabled: false };
     }
     fields['imagem-url'] = { value: '', disabled: false };
+    fields['estoque-fisico'] = { value: '0', disabled: false };
+    fields['estoque-versao'] = { value: '0', disabled: false };
     fields['btn-cancelar'] = { disabled: false, addEventListener() {} };
     const button = { disabled: false, innerHTML: 'Salvar Vinho' };
     const handlers = [];

@@ -102,6 +102,10 @@ const vinhoSchema = z.object({
         .max(255, 'Tipo de uva deve ter no máximo 255 caracteres'),
     ano: z.preprocess(value => value === '' ? null : value, anoSchema.nullable()),
     ficha_tecnica: fichaFormularioSchema.optional(),
+    estoque_fisico: z.preprocess(value => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value,
+        z.number().int().min(0).max(9999999)).optional(),
+    estoque_versao: z.preprocess(value => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value,
+        z.number().int().min(0).max(2147483647)).optional(),
     preco: decimalSchema.refine(value => value > 0 && value <= 999999.99, 'Preço deve estar entre 0,01 e 999999,99'),
     descricao: z.string()
         .max(2000, 'Descrição deve ter no máximo 2000 caracteres')
