@@ -1,0 +1,27 @@
+# Prévias de compartilhamento
+
+O catálogo entrega Open Graph e Twitter Cards diretamente no HTML. Os robôs de compartilhamento conseguem ler a imagem, o título e a descrição sem executar o JavaScript do catálogo ou passar pela confirmação de idade. Navegadores e robôs recebem o mesmo HTML; a confirmação de idade continua funcionando na interface.
+
+- O link principal usa a capa `images/compartilhamento-davini.png`, com marca, taça e garrafa em vinho e dourado.
+- Links no formato `/?vinho=ID` usam nome, informações públicas e foto do rótulo. As fotos públicas e não assinadas do Cloudinary recebem uma versão em JPEG, com margem e proporção de 1200 × 630. O arquivo original do produto permanece intacto.
+- Produtos sem foto usam a capa. Produtos inativos, inexistentes ou links com IDs inválidos usam somente a prévia geral, preservando o comportamento atual da ficha.
+- Nome da loja e descrição vêm das configurações existentes. A origem das URLs vem de `APP_URL`, com o domínio atual do catálogo como alternativa. Cabeçalhos Host e parâmetros de sessão não entram no canonical.
+- Uma falha ou demora do banco mantém a página funcionando e utiliza a capa e os textos padrão. A disponibilidade de estoque continua sendo consultada pela API própria.
+
+Os encaminhamentos de `/` e `/index.html` em `vercel.json` passam pelo backend para que a prévia individual também seja gerada na hospedagem. O `index.html` mantém metadados padrão como alternativa estática.
+
+Não há migração de banco nem novas variáveis de ambiente. Publique os arquivos pelo fluxo normal de commit e deploy. As plataformas mantêm seus próprios caches de prévias; mensagens antigas e aplicativos que já consultaram a URL podem continuar exibindo a apresentação anterior durante algum tempo.
+
+## Capa e origem da arte
+
+Arquivo final: `images/compartilhamento-davini.png`, PNG de 1732 × 908, aproximadamente 1,8 MB. Foi criado com a ferramenta nativa `imagegen`, usando como referência a logo pública já utilizada no catálogo. Não foi usada a alternativa por CLI/API.
+
+Prompt usado:
+
+> Create a finished premium website social-sharing cover for DAVINI VINHOS FINOS, an elegant Brazilian wine catalog. Landscape Open Graph image, 1.91:1 aspect ratio, target exactly 1200 x 630 pixels if possible. Reference image is the EXISTING brand logo: faithfully retain its circular grapevine emblem and DAVINI lettering, do not invent or alter the brand wording. Deep burgundy #6B1C40 and very dark wine background, restrained warm gold accents, elegant editorial typography, spacious composition readable as a WhatsApp link preview thumbnail. Place the white actual circular Davini logo clearly on left, centered vertically, with generous safe margins. On right create a sophisticated still-life of a red-wine glass and a dark unbranded wine bottle, subtle soft studio lighting and fine grapevine shadows; no invented bottle brand label. Include crisp exact Portuguese text on the lower/right-center region: 'Catálogo de vinhos' and a smaller subtitle 'Conheça os rótulos. Encontre o seu vinho.' No prices, no promotions, no QR codes, no URLs, no extra text. Ensure strong contrast, refined premium look, absolutely no busy background, retain key elements within the central safe area for social crops. Deliver a single flat finished share cover, not a mockup of a browser, mobile phone, or card.
+
+## Validação
+
+`npm test` inclui testes de HTML recebido por robôs, prévias de produtos, imagens alternativas, privacidade de produtos inativos, escape de atributos, canonical, indisponibilidade do banco e dimensões da capa. A aprovação do layout de mensagens em cada aplicativo depende da plataforma; os testes verificam os metadados efetivamente entregues pelo site.
+
+Referências: [Open Graph](https://ogp.me/), [encaminhamentos da Vercel](https://vercel.com/docs/project-configuration/vercel-json).

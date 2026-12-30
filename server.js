@@ -71,7 +71,9 @@ app.use('/css', express.static(path.join(__dirname, 'css')));
 app.use('/js', express.static(path.join(__dirname, 'js')));
 app.use('/images', express.static(path.join(__dirname, 'images')));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
-app.get('/index.html', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+const { criarPaginaCatalogo } = require('./services/compartilhamentoService');
+const paginaCatalogo = criarPaginaCatalogo({ pool: require('./config/database').pool, logger });
+app.get('/index.html', paginaCatalogo);
 app.get('/admin.html', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
 app.get('/clientes.html', (req, res) => res.sendFile(path.join(__dirname, 'clientes.html')));
 app.get('/meu-perfil.html', (req, res) => res.sendFile(path.join(__dirname, 'meu-perfil.html')));
@@ -110,9 +112,7 @@ if (isDevelopment) {
 }
 
 // Rota raiz
-app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'index.html'));
-});
+app.get('/', paginaCatalogo);
 
 // Rota admin
 app.get('/admin', (req, res) => {

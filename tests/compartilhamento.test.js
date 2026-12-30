@@ -1,0 +1,138 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const express = require('express');
+const { PGlite } = require('@electric-sql/pglite');
+const { criarPaginaCatalogo, metadados, imagemVinho } = require('../services/compartilhamentoService');
+
+const origem = 'https://catalogointerativo.vercel.app';
+const env = { APP_URL: origem };
+const capa = `${origem}/images/compartilhamento-davini.png`;
+
+function atributo(html, chave, tipo = 'property') {
+    return html.match(new RegExp(`<meta ${tipo}="${chave}" content="([^"]*)">`))?.[1];
+}
+
+async function servidor(t, pool, extras = {}) {
+    const app = express();
+    app.get(['/', '/index.html'], criarPaginaCatalogo({ pool, env, logger: { warn() {} }, ...extras }));
+    app.use('/images', express.static(path.join(__dirname, '../images')));
+    const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    return async (url = '/', headers = {}) => {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}${url}`, { headers });
+        return { status: response.status, headers: response.headers, html: await response.text() };
+    };
+}
+
+test('prévia do catálogo e dos vinhos é entregue no HTML, sem executar JavaScript', async t => {
+    const db = new PGlite(); t.after(() => db.close());
+    await db.exec(`CREATE TABLE configuracoes (nome_site TEXT, descricao TEXT);
+        INSERT INTO configuracoes VALUES ('Davini Vinhos Finos', 'Uma seleção de vinhos para descobrir.');
+        CREATE TABLE vinhos (id INTEGER PRIMARY KEY, nome TEXT, uva TEXT, pais_origem TEXT, ano INTEGER,
+            imagem TEXT, ficha_tecnica JSONB, ativo BOOLEAN);
+        INSERT INTO vinhos VALUES
+        (1,'Merlot Reserva','Merlot','Brasil',2024,'https://res.cloudinary.com/demo/image/upload/v123/vinhos/merlot.png','{"volume_ml":750}',TRUE),
+        (2,'Rótulo secreto inativo','Tannat','Brasil',2023,NULL,'{}',FALSE),
+        (3,'Vinho legado','Chardonnay','Brasil',NULL,NULL,'{}',NULL),
+        (4,'Lote "Especial" <script>alert(1)</script> & Reserva','Merlot','Brasil',2024,'javascript:alert(1)','{}',TRUE);`);
+    const pool = { query: (sql, params) => db.query(sql, params) };
+    const request = await servidor(t, pool);
+
+    await t.test('página principal fornece capa, descrição, canonical e cartões sociais completos', async () => {
+        const r = await request();
+        assert.equal(r.status, 200);
+        assert.equal(atributo(r.html, 'og:title'), 'Davini Vinhos Finos | Catálogo de vinhos');
+        assert.equal(atributo(r.html, 'og:image'), capa);
+        assert.equal(atributo(r.html, 'og:description'), 'Uma seleção de vinhos para descobrir.');
+        assert.equal(atributo(r.html, 'twitter:card', 'name'), 'summary_large_image');
+        assert.equal(atributo(r.html, 'og:locale'), 'pt_BR');
+        assert.equal((r.html.match(/<title>/g) || []).length, 1);
+        assert.equal((r.html.match(/property="og:title"/g) || []).length, 1);
+        assert.match(r.html, /id="modal-vinho"/);
+        assert.match(r.headers.get('cache-control'), /max-age=0/);
+    });
+    await t.test('link individual tem nome, origem e foto com proporção própria de compartilhamento', async () => {
+        const r = await request('/?vinho=1', { 'User-Agent': 'WhatsApp/2.0' });
+        assert.equal(atributo(r.html, 'og:title'), 'Merlot Reserva | Davini Vinhos Finos');
+        assert.equal(atributo(r.html, 'og:url'), `${origem}/?vinho=1`);
+        assert.match(atributo(r.html, 'og:description'), /Merlot · Brasil · Safra 2024 · 750 ml/);
+        assert.match(atributo(r.html, 'og:image'), /c_pad,w_1200,h_630,b_rgb:f7f0e7,q_auto,f_jpg\/v123/);
+        assert.equal(atributo(r.html, 'og:image:type'), 'image/jpeg');
+        assert.equal(atributo(r.html, 'og:image:width'), '1200');
+        assert.equal((await request('/?vinho=1')).html, r.html);
+    });
+    await t.test('index.html mantém o mesmo link individual e a mesma prévia da raiz', async () => {
+        assert.equal((await request('/index.html?vinho=1')).html, (await request('/?vinho=1')).html);
+    });
+    await t.test('ocultos, inexistentes, duplicados e IDs inválidos recebem só a prévia geral', async () => {
+        for (const query of ['vinho=2', 'vinho=999', 'vinho=1&vinho=2', 'vinho[]=1', 'vinho=-1', 'vinho=1.5',
+            'vinho=2147483648', 'vinho=%3Cscript%3E', 'vinho=2&admin=true']) {
+            const r = await request('/?' + query);
+            assert.equal(r.status, 200, query);
+            assert.equal(atributo(r.html, 'og:url'), `${origem}/`, query);
+            assert.equal(atributo(r.html, 'og:image'), capa, query);
+            assert.doesNotMatch(r.html, /Rótulo secreto inativo/);
+        }
+    });
+    await t.test('produto legado ativo e produto sem imagem usam a capa como alternativa', async () => {
+        const r = await request('/?vinho=3');
+        assert.equal(atributo(r.html, 'og:title'), 'Vinho legado | Davini Vinhos Finos');
+        assert.equal(atributo(r.html, 'og:image'), capa);
+    });
+    await t.test('escape protege atributos e não permite imagem javascript', async () => {
+        const r = await request('/?vinho=4');
+        assert.match(atributo(r.html, 'og:title'), /&quot;Especial&quot; &lt;script&gt;alert\(1\)&lt;\/script&gt; &amp;/);
+        assert.equal(atributo(r.html, 'og:image'), capa);
+        assert.doesNotMatch(r.html, /<script>alert\(1\)<\/script>/);
+    });
+    await t.test('host forjado e parâmetros privados não entram no canonical nem na prévia', async () => {
+        const r = await request('/?vinho=1&token=segredo-de-teste&utm_source=campanha', { Host: 'site-forjado.invalid', 'X-Forwarded-Host': 'site-forjado.invalid' });
+        assert.equal(atributo(r.html, 'og:url'), `${origem}/?vinho=1`);
+        assert.doesNotMatch(r.html, /segredo-de-teste|site-forjado.invalid/);
+    });
+    await t.test('inativar o vinho remove sua prévia na requisição seguinte', async () => {
+        await db.exec('UPDATE vinhos SET ativo=FALSE WHERE id=1');
+        const r = await request('/?vinho=1');
+        assert.equal(atributo(r.html, 'og:url'), `${origem}/`);
+        assert.doesNotMatch(r.html, /Merlot Reserva/);
+    });
+});
+
+test('falha e demora no banco preservam página e capa padrão', async t => {
+    for (const pool of [{ query: async () => { throw new Error('detalhe interno do banco'); } },
+        { query: () => new Promise(() => {}) }]) {
+        const request = await servidor(t, pool, { prazo: 25 });
+        const r = await request('/?vinho=1');
+        assert.equal(r.status, 200); assert.equal(atributo(r.html, 'og:image'), capa);
+        assert.match(r.html, /id="modal-vinho"/); assert.doesNotMatch(r.html, /detalhe interno/);
+    }
+});
+
+test('imagem tem dimensões declaradas no HTML e permanece disponível como asset público', async t => {
+    const arquivo = fs.readFileSync(path.join(__dirname, '../images/compartilhamento-davini.png'));
+    assert.equal(arquivo.subarray(1,4).toString(), 'PNG');
+    assert.equal(arquivo.readUInt32BE(16), 1732); assert.equal(arquivo.readUInt32BE(20), 908);
+    assert.ok(arquivo.length < 5 * 1024 * 1024);
+    const head = metadados();
+    assert.equal(atributo(head, 'og:image:width'), String(arquivo.readUInt32BE(16)));
+    assert.equal(atributo(head, 'og:image:height'), String(arquivo.readUInt32BE(20)));
+    const request = await servidor(t, { query: async () => ({ rows: [] }) });
+    const r = await request('/images/compartilhamento-davini.png');
+    assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /image\/png/);
+});
+
+test('transformação respeita fotos assinadas, bloqueia URLs inválidas e mantém fallback de origem', () => {
+    const assinada = 'https://res.cloudinary.com/demo/image/upload/s--assinatura--/v123/foto.png';
+    assert.equal(imagemVinho(assinada, origem).url, assinada);
+    for (const url of ['javascript:alert(1)', 'data:image/png;base64,abc', 'http://example.test/foto.png',
+        'https://usuario:senha@example.test/foto.png']) assert.equal(imagemVinho(url, origem), null);
+    const head = metadados({ env: { APP_URL: 'javascript:alert(1)' } });
+    assert.equal(atributo(head, 'og:url'), `${origem}/`);
+});
+
+test('Vercel encaminha raiz e index.html para o servidor gerar metadados', () => {
+    const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../vercel.json'), 'utf8'));
+    for (const rota of ['/', '/index.html']) assert.ok(config.rewrites.some(r => r.source === rota && r.destination === '/api/index.js'));
+});
