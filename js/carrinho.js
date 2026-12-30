@@ -39,6 +39,7 @@ class CarrinhoManager {
             const atual = atuais.get(item.id);
             if (!atual) return { ...item, indisponivel: true };
             return { ...item, nome: atual.nome, preco: Number(atual.preco), tipo: atual.tipo,
+                promocao_ativa: atual.promocao_ativa, promocao_tipo: atual.promocao_tipo, promocao_valor: atual.promocao_valor,
                 imagem: atual.imagem, indisponivel: false };
         });
         this.salvarCarrinho();
@@ -76,6 +77,7 @@ class CarrinhoManager {
                 nome: vinho.nome,
                 tipo: vinho.tipo,
                 preco: parseFloat(vinho.preco),
+                promocao_ativa: vinho.promocao_ativa, promocao_tipo: vinho.promocao_tipo, promocao_valor: vinho.promocao_valor,
                 imagem: vinho.imagem,
                 quantidade,
                 alcoolica
@@ -122,8 +124,14 @@ class CarrinhoManager {
 
     getTotal() {
         const centavos = this.itens.reduce((total, item) =>
-            total + window.Precos.paraCentavos(this.getDescontoVip(item.preco)) * item.quantidade, 0);
+            total + this.detalhesPreco(item).final * item.quantidade, 0);
         return centavos / 100;
+    }
+
+    detalhesPreco(item) {
+        const usuario = window.authManager?.usuarioLogado;
+        const vipTipo = usuario?.is_vip ? usuario.vip_tipo : null;
+        return window.Precos.detalharProduto(item, vipTipo ? window.vipManager?.getBeneficioPorSlug?.(vipTipo) || null : null);
     }
 
     getTotalItens() {
@@ -159,12 +167,14 @@ class CarrinhoManager {
             carrinhoBody.innerHTML = this.itens.map(original => {
                 const item = window.RenderSeguro.dados(original);
                 let precoOriginal = parseFloat(item.preco);
-                let precoFinal = this.getDescontoVip(precoOriginal);
+                const detalhes = this.detalhesPreco(original);
+                let precoFinal = detalhes.final / 100;
                 let usuario = window.authManager?.usuarioLogado;
                 let isVip = usuario?.is_vip;
                 let vipTipo = usuario?.vip_tipo;
                 let badge = '';
-                if (isVip && vipTipo && precoFinal < precoOriginal) {
+                if (detalhes.promocao) badge = '<span class="tag-promocao">Promoção</span>';
+                else if (isVip && vipTipo && precoFinal < precoOriginal) {
                     badge = window.vipManager?.getBadgeHtml(vipTipo) || '';
                 }
                 return `

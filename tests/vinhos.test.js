@@ -173,7 +173,7 @@ test('catálogo público lista somente ativos e usa um novo namespace de cache',
     assert.equal(result.status, 200);
     assert.deepEqual(result.body.data.map(vinho => vinho.id), [101]);
     assert.equal(result.body.pagination.total, 1);
-    assert.match(api.cacheCalls[0], /^cache:\/api\/vinhos:v3:/);
+    assert.match(api.cacheCalls[0], /^cache:\/api\/vinhos:v4:/);
 });
 
 for (const modo of ['anonimo', 'cliente', 'token-invalido']) {
@@ -436,7 +436,7 @@ function criarFormulario(fetchImpl, options = {}) {
     const fields = {};
     for (const [key, value] of Object.entries(dadosProduto)) {
         const id = ({ pais_origem: 'pais-origem', pais_codigo: 'pais-codigo', bandeira_url: 'bandeira-url' })[key] || key;
-        fields[id] = { value, checked: key === 'ativo', disabled: false };
+        fields[id] = { value, checked: key === 'ativo', disabled: false, addEventListener() {} };
     }
     fields['imagem-url'] = { value: '', disabled: false };
     fields['estoque-fisico'] = { value: '0', disabled: false };

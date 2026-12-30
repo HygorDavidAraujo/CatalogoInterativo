@@ -9,14 +9,16 @@ async function transacao(pool, executar) {
 }
 
 async function listar(client) {
-    const { rows } = await client.query(`SELECT id, GREATEST(0, estoque_fisico - unidades_reservadas(id))::int AS disponivel
+    const { rows } = await client.query(`SELECT id, preco, promocao_ativa, promocao_tipo, promocao_valor,
+        GREATEST(0, estoque_fisico - unidades_reservadas(id))::int AS disponivel
         FROM vinhos WHERE ativo = TRUE OR ativo IS NULL ORDER BY id`);
     return rows;
 }
 
 async function carrinho(client, token) {
     const { rows } = await client.query(`SELECT c.revisao, COALESCE((SELECT json_agg(i ORDER BY i.id) FROM (
-        SELECT r.vinho_id AS id, r.quantidade, r.expira_em, v.nome, v.tipo, v.preco, v.imagem
+        SELECT r.vinho_id AS id, r.quantidade, r.expira_em, v.nome, v.tipo, v.preco, v.imagem,
+            v.promocao_ativa, v.promocao_tipo, v.promocao_valor
         FROM reservas_carrinho r JOIN vinhos v ON v.id = r.vinho_id WHERE r.carrinho_id = c.id
         AND r.expira_em > CURRENT_TIMESTAMP AND (v.ativo = TRUE OR v.ativo IS NULL)
         ) i), '[]'::json) AS itens FROM carrinhos_estoque c WHERE c.id = $1`, [token]);

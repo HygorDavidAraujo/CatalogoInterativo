@@ -8,6 +8,13 @@ const { validateVinho, validateVinhoUpdate, validateId, validateVinhosQuery, val
 const { AppError, catchAsync } = require('../middleware/errorHandler');
 const cacheService = require('../services/cacheService');
 const logger = require('../config/logger');
+const Precos = require('../js/precos');
+const { validatePromocao } = require('../middleware/validatorsZod');
+
+function validarPromocaoCadastro(vinho) {
+    try { Precos.precoPromocionalCentavos(vinho); }
+    catch (_) { throw new AppError('Revise a promoção: o desconto deve reduzir o preço em pelo menos R$ 0,01 e manter o valor final maior que zero.', 400); }
+}
 
 // Autorizar antes de consultar/cachear. O parâmetro de URL nunca concede permissão.
 function autorizarConsulta(req, res, next) {
@@ -19,7 +26,7 @@ function autorizarConsulta(req, res, next) {
 }
 
 // Não reutilizar entradas antigas que podiam conter produtos ocultos.
-const cacheListaPublica = cacheService.cacheMiddleware(300, req => `cache:/api/vinhos:v3:${req.originalUrl}`);
+const cacheListaPublica = cacheService.cacheMiddleware(300, req => `cache:/api/vinhos:v4:${req.originalUrl}`);
 function cacheConsultaPublica(req, res, next) {
     if (req.query.admin) return next();
     return cacheListaPublica(req, res, next);
@@ -75,6 +82,7 @@ router.get('/:id', validateId, validateVinhoDetalheQuery, autorizarConsulta, cat
 router.post('/', verificarAdminAuth, uploadLimiter, upload.single('imagem'), validateVinho, catchAsync(async (req, res) => {
     req.etapaOperacao = 'cadastrar-vinho';
     const { nome, tipo, uva, pais_origem, pais_codigo, bandeira_url, ano, guarda, harmonizacao, descricao, preco, imagemUrl, ativo } = req.body;
+    validarPromocaoCadastro(req.body);
 
     // Usar imagem do Cloudinary, URL fornecida ou vazio
     let imagemPath = imagemUrl || '';
@@ -86,8 +94,8 @@ router.post('/', verificarAdminAuth, uploadLimiter, upload.single('imagem'), val
     const ativoBoolean = ativo === 'true' || ativo === true || ativo === '1';
 
     const result = await pool.query(
-        'INSERT INTO vinhos (nome, tipo, uva, pais_origem, pais_codigo, bandeira_url, ano, guarda, harmonizacao, descricao, preco, imagem, ativo, ficha_tecnica, estoque_fisico) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15) RETURNING id',
-        [nome, tipo, uva, pais_origem || null, pais_codigo || null, bandeira_url || null, ano, guarda || '', harmonizacao || '', descricao || '', preco, imagemPath, ativoBoolean, JSON.stringify(req.body.ficha_tecnica || {}), req.body.estoque_fisico ?? 0]
+        'INSERT INTO vinhos (nome, tipo, uva, pais_origem, pais_codigo, bandeira_url, ano, guarda, harmonizacao, descricao, preco, imagem, ativo, ficha_tecnica, estoque_fisico, promocao_ativa, promocao_tipo, promocao_valor) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15, $16, $17, $18) RETURNING id',
+        [nome, tipo, uva, pais_origem || null, pais_codigo || null, bandeira_url || null, ano, guarda || '', harmonizacao || '', descricao || '', preco, imagemPath, ativoBoolean, JSON.stringify(req.body.ficha_tecnica || {}), req.body.estoque_fisico ?? 0, req.body.promocao_ativa ?? false, req.body.promocao_tipo ?? 'percentual', req.body.promocao_valor ?? 0]
     );
 
     const id = result.rows[0].id;
@@ -116,6 +124,7 @@ router.put('/:id', verificarAdminAuth, uploadLimiter, validateId, upload.single(
     if (vinhoAtual.length === 0) {
         throw new AppError('Vinho não encontrado', 404);
     }
+    validarPromocaoCadastro({ ...vinhoAtual[0], ...req.body });
     const fichaCombinada = fichaTecnicaSchema.safeParse({ ...vinhoAtual[0].ficha_tecnica, ...req.body.ficha_tecnica });
     if (!fichaCombinada.success) {
         return res.status(400).json({ message: 'Revise a ficha técnica', errors: fichaCombinada.error.issues.map(issue => ({
@@ -148,7 +157,7 @@ router.put('/:id', verificarAdminAuth, uploadLimiter, validateId, upload.single(
     }
 
     const alteracao = await pool.query(
-        'UPDATE vinhos SET nome = $1, tipo = $2, uva = $3, pais_origem = $4, pais_codigo = $5, bandeira_url = $6, ano = $7, guarda = $8, harmonizacao = $9, descricao = $10, preco = $11, imagem = $12, ativo = $13, ficha_tecnica = COALESCE(ficha_tecnica, \'{}\'::jsonb) || $14::jsonb, estoque_fisico = COALESCE($16::int, estoque_fisico) WHERE id = $15 AND ($17::int IS NULL OR estoque_versao = $17) RETURNING id',
+        'UPDATE vinhos SET nome = $1, tipo = $2, uva = $3, pais_origem = $4, pais_codigo = $5, bandeira_url = $6, ano = $7, guarda = $8, harmonizacao = $9, descricao = $10, preco = $11, imagem = $12, ativo = $13, ficha_tecnica = COALESCE(ficha_tecnica, \'{}\'::jsonb) || $14::jsonb, estoque_fisico = COALESCE($16::int, estoque_fisico), promocao_ativa = COALESCE($18::boolean, promocao_ativa), promocao_tipo = COALESCE($19::text, promocao_tipo), promocao_valor = COALESCE($20::numeric, promocao_valor) WHERE id = $15 AND ($17::int IS NULL OR estoque_versao = $17) RETURNING id',
         [
             nome ?? vinhoAtual[0].nome,
             tipo ?? vinhoAtual[0].tipo,
@@ -166,7 +175,10 @@ router.put('/:id', verificarAdminAuth, uploadLimiter, validateId, upload.single(
             JSON.stringify(req.body.ficha_tecnica || {}),
             id,
             req.body.estoque_fisico ?? null,
-            req.body.estoque_fisico !== undefined ? req.body.estoque_versao : null
+            req.body.estoque_fisico !== undefined ? req.body.estoque_versao : null,
+            req.body.promocao_ativa ?? null,
+            req.body.promocao_tipo ?? null,
+            req.body.promocao_valor ?? null
         ]
     );
 
@@ -187,6 +199,17 @@ router.put('/:id', verificarAdminAuth, uploadLimiter, validateId, upload.single(
     logger.info(`Vinho atualizado: ${nome} (ID: ${id})`);
     
     res.json(vinhoAtualizado[0]);
+}));
+
+// Alterna/configura a promoção sem regravar preço, imagem, estoque ou outros dados.
+router.patch('/:id/promocao', verificarAdminAuth, validateId, validatePromocao, catchAsync(async (req, res) => {
+    const { promocao_ativa, promocao_tipo, promocao_valor } = req.body;
+    const { rows } = await pool.query(`UPDATE vinhos SET promocao_ativa = COALESCE($2::boolean,promocao_ativa),
+        promocao_tipo = COALESCE($3::text,promocao_tipo), promocao_valor = COALESCE($4::numeric,promocao_valor)
+        WHERE id = $1 RETURNING *`, [req.params.id, promocao_ativa ?? null, promocao_tipo ?? null, promocao_valor ?? null]);
+    if (!rows.length) throw new AppError('Vinho não encontrado', 404);
+    await cacheService.invalidateVinhosCache();
+    res.json(rows[0]);
 }));
 
 // DELETE - Deletar vinho (admin only, e imagem do Cloudinary)

@@ -348,9 +348,10 @@ async function renderizarListaAdmin(filtros) {
                     <div class="vinho-item-detalhes">
                         ${capitalizar(vinho.tipo)} | ${vinho.uva} | ${vinho.ano == null ? 'Sem safra' : vinho.ano}${paisHtml}
                     </div>
-                    <div class="vinho-item-preco">R$ ${formatarPreco(vinho.preco)}</div>
+                    <div class="vinho-item-preco">${original.promocao_ativa ? `<del>R$ ${formatarPreco(vinho.preco)}</del> <strong>R$ ${formatarPreco(window.Precos.precoPromocionalCentavos(original) / 100)}</strong> <span class="tag-promocao">Promoção</span>` : `R$ ${formatarPreco(vinho.preco)}`}</div>
                 </div>
                 <div class="vinho-item-acoes">
+                    <button class="btn-icon-small" data-admin-acao="promocao" title="Configurar promoção" aria-label="Configurar promoção de ${vinho.nome}"><i class="fa-solid fa-tags" aria-hidden="true"></i></button>
                     <button class="btn-icon-small btn-editar" data-admin-acao="editar" title="Editar">
                         <i class="fa-solid fa-pen-to-square"></i>
                     </button>
@@ -362,6 +363,10 @@ async function renderizarListaAdmin(filtros) {
                         <span class="toggle-slider"></span>
                         <span class="toggle-label">${isVinhoAtivo(vinho.ativo) ? 'Visível' : 'Oculto'}</span>
                     </label>
+                    <label class="toggle-switch" title="Habilitar ou desabilitar promoção">
+                        <input type="checkbox" ${original.promocao_ativa ? 'checked' : ''} data-admin-promocao aria-label="Promoção de ${vinho.nome}">
+                        <span class="toggle-slider"></span><span class="toggle-label">Promoção</span>
+                    </label>
                 </div>
             </div>
         `;
@@ -371,8 +376,32 @@ async function renderizarListaAdmin(filtros) {
         button.addEventListener('click', () => {
             const id = window.RenderSeguro.id(button.closest('.vinho-item-admin').dataset.id);
             if (!id) return;
-            if (button.dataset.adminAcao === 'editar') editarVinho(id);
+            if (button.dataset.adminAcao === 'promocao') abrirEdicaoPromocao(id);
+            else if (button.dataset.adminAcao === 'editar') editarVinho(id);
             else confirmarExclusao(id);
+        });
+    });
+    container.querySelectorAll('[data-admin-promocao]').forEach(input => {
+        input.addEventListener('change', async () => {
+            const id = window.RenderSeguro.id(input.closest('.vinho-item-admin').dataset.id);
+            const vinho = vinhoManager.getVinhoPorId(id);
+            if (!vinho) return;
+            if (input.checked) {
+                try { window.Precos.precoPromocionalCentavos({ ...vinho, promocao_ativa: true }); }
+                catch (_) { input.checked = false; await abrirEdicaoPromocao(id, true); return; }
+            }
+            input.disabled = true;
+            try {
+                const response = await fetch(`${API_URL}/vinhos/${id}/promocao`, {
+                    method: 'PATCH', headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ promocao_ativa: input.checked })
+                });
+                const resultado = await response.json();
+                if (!response.ok) throw new Error(resultado.message || resultado.error || 'Não foi possível alterar a promoção.');
+                await renderizarListaAdmin();
+                mostrarMensagem(resultado.promocao_ativa ? 'Promoção ativada.' : 'Promoção desativada.', 'sucesso');
+            } catch (error) { input.checked = !input.checked; mostrarMensagem(error.message, 'erro'); }
+            finally { input.disabled = false; }
         });
     });
     container.querySelectorAll('[data-admin-visibilidade]').forEach(input => {
@@ -574,6 +603,38 @@ function configurarUploadLogo() {
 }
 
 // ===== FORMULÁRIO =====
+function atualizarFormularioPromocao() {
+    const ativo = document.getElementById('promocao-ativa');
+    if (!ativo) return;
+    const campos = document.getElementById('promocao-campos');
+    const tipo = document.getElementById('promocao-tipo');
+    const valor = document.getElementById('promocao-valor');
+    const preview = document.getElementById('promocao-preview');
+    campos.hidden = !ativo.checked;
+    valor.disabled = !ativo.checked; tipo.disabled = !ativo.checked; valor.required = ativo.checked;
+    valor.max = tipo.value === 'percentual' ? '99.99' : '999999.99';
+    document.getElementById('promocao-valor-label').textContent = tipo.value === 'percentual' ? 'Desconto (%)' : 'Desconto em reais (R$)';
+    valor.setCustomValidity('');
+    if (!ativo.checked) { preview.textContent = ''; return; }
+    try {
+        const preco = window.Precos.precoPromocionalCentavos({ preco: document.getElementById('preco').value,
+            promocao_ativa: true, promocao_tipo: tipo.value, promocao_valor: valor.value });
+        preview.textContent = `Preço normal: R$ ${formatarPreco(document.getElementById('preco').value)} → Preço em promoção: R$ ${formatarPreco(preco / 100)}`;
+    } catch (_) {
+        const erro = 'Informe um desconto que reduza o preço e mantenha o valor final maior que zero.';
+        valor.setCustomValidity(erro); preview.textContent = erro;
+    }
+}
+
+async function abrirEdicaoPromocao(id, habilitar = false) {
+    await editarVinho(id);
+    if (vinhoEmEdicao !== id) return;
+    if (habilitar) document.getElementById('promocao-ativa').checked = true;
+    atualizarFormularioPromocao();
+    document.getElementById('editor-promocao')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.getElementById(habilitar ? 'promocao-valor' : 'promocao-ativa')?.focus({ preventScroll: true });
+}
+
 function configurarFormulario() {
     const campoAno = document.getElementById('ano');
     if (campoAno) campoAno.max = String(new Date().getFullYear() + 1);
@@ -587,6 +648,11 @@ function configurarFormulario() {
     console.log('Configurando formulário de vinhos');
     if (form.dataset.formularioConfigurado === 'true') return;
     form.dataset.formularioConfigurado = 'true';
+    for (const id of ['promocao-ativa', 'promocao-tipo', 'promocao-valor', 'preco']) {
+        document.getElementById(id)?.addEventListener('input', atualizarFormularioPromocao);
+        document.getElementById(id)?.addEventListener('change', atualizarFormularioPromocao);
+    }
+    atualizarFormularioPromocao();
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -621,6 +687,10 @@ function configurarFormulario() {
             console.log('Dados coletados do vinho:', dadosVinho);
 
             Object.entries(dadosVinho).forEach(([campo, valor]) => formData.append(campo, valor));
+            const promoAtiva = Boolean(document.getElementById('promocao-ativa')?.checked);
+            formData.append('promocao_ativa', promoAtiva);
+            formData.append('promocao_tipo', document.getElementById('promocao-tipo')?.value || 'percentual');
+            formData.append('promocao_valor', document.getElementById('promocao-valor')?.value || '0');
             if (idEmEnvio) formData.append('estoque_versao', document.getElementById('estoque-versao').value);
             formData.append('ficha_tecnica', JSON.stringify(lerFichaTecnica()));
             const ativo = document.getElementById('ativo').checked;
@@ -694,6 +764,7 @@ function configurarFormulario() {
             controles.forEach(({ elemento, disabled }) => { elemento.disabled = disabled; });
             if (botaoSalvar) botaoSalvar.innerHTML = textoBotao;
             salvandoVinho = false;
+            atualizarFormularioPromocao();
         }
     });
 
@@ -712,6 +783,7 @@ function limparFormulario() {
     preencherFichaTecnica({});
     const form = document.getElementById('form-vinho');
     form.reset();
+    atualizarFormularioPromocao();
     document.getElementById('estoque-reservado').textContent = '';
     
     vinhoEmEdicao = null;
@@ -796,6 +868,13 @@ async function editarVinho(id) {
     document.getElementById('harmonizacao').value = vinho.harmonizacao || '';
     document.getElementById('descricao').value = vinho.descricao || '';
     document.getElementById('preco').value = vinho.preco;
+    const promocaoAtiva = document.getElementById('promocao-ativa');
+    if (promocaoAtiva) {
+        promocaoAtiva.checked = vinho.promocao_ativa === true;
+        document.getElementById('promocao-tipo').value = vinho.promocao_tipo || 'percentual';
+        document.getElementById('promocao-valor').value = Number(vinho.promocao_valor) || '';
+        atualizarFormularioPromocao();
+    }
     document.getElementById('estoque-fisico').value = vinho.estoque_fisico;
     document.getElementById('estoque-versao').value = vinho.estoque_versao;
     document.getElementById('ativo').checked = isVinhoAtivo(vinho.ativo); // Trata valores do MySQL (0/1)

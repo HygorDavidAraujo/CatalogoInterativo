@@ -639,7 +639,8 @@ class PerfilManager {
                 }
                 itensAtuais.set(vinho.id, {
                     id: vinho.id, nome: vinho.nome, preco: Number(vinho.preco), imagem: vinho.imagem,
-                    tipo: vinho.tipo, quantidade, indisponivel: false
+                    tipo: vinho.tipo, quantidade, indisponivel: false,
+                    promocao_ativa: vinho.promocao_ativa, promocao_tipo: vinho.promocao_tipo, promocao_valor: vinho.promocao_valor
                 });
             }
             if (!itensAtuais.size) throw new Error('Os produtos deste pedido não estão mais disponíveis.');

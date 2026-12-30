@@ -8,13 +8,14 @@ class ErroPedido extends Error {
     }
 }
 
-function calcularPrecoCentavos(precoBanco, beneficio) {
+function calcularPrecoCentavos(vinho, beneficio) {
     try {
-        return Precos.calcularCentavos(precoBanco, beneficio);
+        return Precos.detalharProduto(vinho, beneficio).final;
     } catch (error) {
         if (error.code === 'BENEFICIO_INVALIDO') {
             throw new ErroPedido('Seu benefício VIP precisa ser revisado. Entre em contato com o atendimento.');
         }
+        if (error.code === 'PROMOCAO_INVALIDA') throw new ErroPedido('A promoção de um produto precisa ser revisada. Entre em contato com o atendimento.');
         throw new ErroPedido('Um produto está com preço inválido. Entre em contato com o atendimento.');
     }
 }
@@ -41,7 +42,7 @@ async function calcularPedido(client, usuarioId, itensSolicitados) {
     }
 
     const { rows: vinhos } = await client.query(
-        'SELECT id, nome, tipo, preco, ativo FROM vinhos WHERE id = ANY($1::int[]) ORDER BY id FOR SHARE',
+        'SELECT id, nome, tipo, preco, ativo, promocao_ativa, promocao_tipo, promocao_valor FROM vinhos WHERE id = ANY($1::int[]) ORDER BY id FOR SHARE',
         [[...quantidades.keys()]]
     );
     const vinhosPorId = new Map(vinhos.map(vinho => [vinho.id, vinho]));
@@ -61,7 +62,7 @@ async function calcularPedido(client, usuarioId, itensSolicitados) {
     let totalCentavos = 0;
     const itens = [...quantidades].map(([id, quantidade]) => {
         const vinho = vinhosPorId.get(id);
-        const precoCentavos = calcularPrecoCentavos(vinho.preco, beneficio);
+        const precoCentavos = calcularPrecoCentavos(vinho, beneficio);
         const subtotalCentavos = precoCentavos * quantidade;
         totalCentavos += subtotalCentavos;
         if (!Number.isSafeInteger(totalCentavos) || totalCentavos > MAX_TOTAL_CENTAVOS) {

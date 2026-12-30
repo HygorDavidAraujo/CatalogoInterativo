@@ -194,7 +194,7 @@ function temperaturaVinho(ficha = {}) {
 }
 
 // ===== RENDERIZAÇÃO DOS VINHOS =====
-async function renderizarVinhos(filtro = 'todos', busca = '', ordenacao = 'padrao') {
+async function renderizarVinhos(filtro = 'todos', busca = '', ordenacao = 'padrao', soPromocoes = false) {
     const container = document.getElementById('vinhos-container');
     if (!container) return;
 
@@ -213,6 +213,7 @@ async function renderizarVinhos(filtro = 'todos', busca = '', ordenacao = 'padra
         }
         if (versao !== versaoRenderCatalogo) return;
         vinhos = vinhoManager.getVinhos(filtro).filter(v => isVinhoAtivo(v.ativo));
+        if (soPromocoes) vinhos = vinhos.filter(v => window.Precos.precoPromocionalCentavos(v) < window.Precos.paraCentavos(v.preco));
 
         // Aplicar busca se fornecida
         if (busca) {
@@ -226,8 +227,8 @@ async function renderizarVinhos(filtro = 'todos', busca = '', ordenacao = 'padra
 
         if (ordenacao === 'preco_asc' || ordenacao === 'preco_desc') {
             vinhos = vinhos.slice().sort((a, b) => {
-                const precoA = calcularPrecoComDesconto(parseFloat(a.preco), vipTipo);
-                const precoB = calcularPrecoComDesconto(parseFloat(b.preco), vipTipo);
+                const precoA = detalhesPrecoVinho(a).final;
+                const precoB = detalhesPrecoVinho(b).final;
                 return ordenacao === 'preco_asc' ? precoA - precoB : precoB - precoA;
             });
         }
@@ -235,12 +236,12 @@ async function renderizarVinhos(filtro = 'todos', busca = '', ordenacao = 'padra
         const resultado = document.getElementById('resultado-catalogo');
         if (resultado) resultado.textContent = `${vinhos.length} ${vinhos.length === 1 ? 'rótulo encontrado' : 'rótulos encontrados'}`;
         const limpar = document.getElementById('limpar-filtros');
-        if (limpar) limpar.hidden = filtro === 'todos' && !busca && ordenacao === 'padrao';
+        if (limpar) limpar.hidden = filtro === 'todos' && !busca && ordenacao === 'padrao' && !soPromocoes;
         if (vinhos.length === 0) {
             container.innerHTML = `
                 <div class="mensagem-vazio" role="status">
                     <i class="fas fa-wine-bottle" aria-hidden="true"></i>
-                    <p>Nenhum vinho encontrado nesta categoria.</p>
+                    <p>${soPromocoes ? 'Nenhum vinho em promoção corresponde aos filtros selecionados.' : 'Nenhum vinho encontrado nesta categoria.'}</p>
                 </div>
             `;
             return;
@@ -257,7 +258,7 @@ async function renderizarVinhos(filtro = 'todos', busca = '', ordenacao = 'padra
             </div>
         `;
         container.querySelector('[data-repetir-catalogo]').addEventListener('click', () => {
-            renderizarVinhos(filtro, busca, ordenacao);
+            renderizarVinhos(filtro, busca, ordenacao, soPromocoes);
         });
         return;
     }
@@ -498,6 +499,16 @@ function configurarFiltros() {
     let filtroAtual = 'todos';
     let buscaAtual = '';
     let ordenacaoAtual = 'padrao';
+    let soPromocoes = false;
+    const atualizar = () => renderizarVinhos(filtroAtual, buscaAtual, ordenacaoAtual, soPromocoes);
+    const filtroPromocoes = document.getElementById('filtro-promocoes');
+    filtroPromocoes?.addEventListener('click', () => {
+        soPromocoes = !soPromocoes;
+        filtroPromocoes.setAttribute('aria-pressed', String(soPromocoes));
+        filtroPromocoes.classList.toggle('active', soPromocoes);
+        atualizar();
+    });
+    document.addEventListener('catalogo:precos-atualizados', () => { if (soPromocoes) atualizar(); });
 
     filtros.forEach(btn => {
         btn.addEventListener('click', () => {
@@ -505,17 +516,19 @@ function configurarFiltros() {
             btn.classList.add('active');
             btn.setAttribute('aria-pressed', 'true');
             filtroAtual = btn.dataset.filtro;
-            renderizarVinhos(filtroAtual, buscaAtual, ordenacaoAtual);
+            atualizar();
         });
     });
 
     const ordenacaoSelect = document.getElementById('ordenacao-catalogo');
     ordenacaoSelect?.addEventListener('change', () => {
         ordenacaoAtual = ordenacaoSelect.value;
-        renderizarVinhos(filtroAtual, buscaAtual, ordenacaoAtual);
+        atualizar();
     });
     document.getElementById('limpar-filtros')?.addEventListener('click', () => {
-        filtroAtual = 'todos'; buscaAtual = ''; ordenacaoAtual = 'padrao';
+        filtroAtual = 'todos'; buscaAtual = ''; ordenacaoAtual = 'padrao'; soPromocoes = false;
+        filtroPromocoes?.setAttribute('aria-pressed', 'false');
+        filtroPromocoes?.classList.remove('active');
         if (buscaInput) buscaInput.value = '';
         if (ordenacaoSelect) ordenacaoSelect.value = 'padrao';
         filtros.forEach(button => {
@@ -531,14 +544,14 @@ function configurarFiltros() {
             ordenacoes.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             ordenacaoAtual = btn.dataset.ordenacao || 'padrao';
-            renderizarVinhos(filtroAtual, buscaAtual, ordenacaoAtual);
+            atualizar();
         });
     });
 
     if (buscaInput) {
         buscaInput.addEventListener('input', () => {
             buscaAtual = buscaInput.value;
-            renderizarVinhos(filtroAtual, buscaAtual, ordenacaoAtual);
+            atualizar();
         });
     }
 }
@@ -689,15 +702,32 @@ function calcularPrecoComDesconto(precoOriginal, vipTipo) {
         : window.Precos.paraCentavos(precoOriginal) / 100;
 }
 
-function renderizarPrecoVinho(vinho) {
+function detalhesPrecoVinho(vinho) {
     const usuario = window.authManager?.usuarioLogado;
     const vipTipo = usuario?.is_vip ? usuario.vip_tipo : null;
-    const original = window.Precos.paraCentavos(vinho.preco) / 100;
-    const final = calcularPrecoComDesconto(vinho.preco, vipTipo);
-    const badge = final < original ? (window.vipManager?.getBadgeHtml(vipTipo) || '') : '';
-    return (final < original ? '<span class="preco-original" style="text-decoration:line-through">R$ ' + formatarPreco(original) + '</span> ' + badge + ' ' : '') +
-        '<span class="preco-final">R$ ' + formatarPreco(final) + '</span>';
+    return window.Precos.detalharProduto(vinho, vipTipo ? window.vipManager?.getBeneficioPorSlug?.(vipTipo) || null : null);
 }
+
+function renderizarPrecoVinho(vinho) {
+    const d = detalhesPrecoVinho(vinho);
+    const usuario = window.authManager?.usuarioLogado;
+    const badge = d.promocao ? '<span class="tag-promocao">Promoção</span>'
+        : d.origem === 'vip' ? window.vipManager?.getBadgeHtml(usuario?.vip_tipo) || '' : '';
+    return (d.final < d.original ? '<span class="preco-anterior"><del class="preco-original"><span class="sr-only">Preço normal: </span>R$ ' + formatarPreco(d.original / 100) + '</del>' + badge + '</span>' : '') +
+        '<strong class="preco-final' + (d.promocao ? ' preco-promocional' : '') + '"><span class="sr-only">' + (d.origem === 'vip' ? 'Preço VIP: ' : d.promocao ? 'Preço promocional: ' : 'Preço: ') + '</span>R$ ' + formatarPreco(d.final / 100) + '</strong>';
+}
+
+window.atualizarPromocoesCatalogo = produtos => {
+    let mudou = false;
+    for (const produto of produtos) {
+        const vinho = vinhoManager.getVinhoPorId(produto.id);
+        if (!vinho || produto.preco === undefined) continue;
+        for (const campo of ['preco', 'promocao_ativa', 'promocao_tipo', 'promocao_valor']) {
+            if (String(vinho[campo]) !== String(produto[campo])) { vinho[campo] = produto[campo]; mudou = true; }
+        }
+    }
+    if (mudou) { atualizarPrecosExibidos(); document.dispatchEvent(new Event('catalogo:precos-atualizados')); }
+};
 
 function atualizarPrecosExibidos() {
     document.querySelectorAll('[data-preco-vinho]').forEach(element => {

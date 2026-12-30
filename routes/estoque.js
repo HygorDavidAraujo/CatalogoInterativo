@@ -28,7 +28,7 @@ router.put('/carrinho',rateLimit({windowMs:60000,max:30,standardHeaders:true,leg
 }));
 router.get('/produto/:id',verificarAdminAuth,tratar(async(req,res)=>{
     const produto=z.coerce.number().int().min(1).max(2147483647).parse(req.params.id);
-    const {rows}=await pool.query('SELECT estoque_fisico,estoque_versao,unidades_reservadas(id) AS reservado FROM vinhos WHERE id = $1',[produto]);
+    const {rows}=await pool.query('SELECT estoque_fisico,estoque_versao,preco,promocao_ativa,promocao_tipo,promocao_valor,unidades_reservadas(id) AS reservado FROM vinhos WHERE id = $1',[produto]);
     if(!rows.length)return res.status(404).json({error:'Produto não encontrado.'});res.json(rows[0]);
 }));
 module.exports=router;

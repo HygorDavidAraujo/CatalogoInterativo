@@ -63,7 +63,7 @@ test('edição usa a URL original no formulário e preserva alterações persona
     const context = { window: { ...config, FichaVinho: require('../js/ficha-vinho'), resolverUrlImagem: value => value,
         authManager: { obterToken: () => 'token-teste' } },
         document: { addEventListener() {}, querySelector: () => null, getElementById(id) {
-            if (!fields.has(id)) fields.set(id, { value: '', style: {}, scrollIntoView() {} });
+            if (!fields.has(id)) fields.set(id, { value: '', style: {}, scrollIntoView() {}, setCustomValidity() {}, addEventListener() {} });
             return fields.get(id);
         } }, console: { log() {} }, vinhoManager: { getVinhoPorId: () => vinho }, API_URL: '/api',
         getAuthHeaders: () => ({}), fetch: async () => ({ ok: true, json: async () => ({ estoque_fisico: 10, estoque_versao: 0, reservado: 0 }) }) };

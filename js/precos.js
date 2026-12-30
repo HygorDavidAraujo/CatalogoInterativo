@@ -40,5 +40,27 @@
         return Math.floor((original * (10000 - desconto) + 5000) / 10000);
     }
 
-    return Object.freeze({ MAX_CENTAVOS, paraCentavos, validarBeneficio, calcularCentavos });
+    function precoPromocionalCentavos(vinho) {
+        const original = paraCentavos(vinho.preco);
+        if (vinho.promocao_ativa !== true) return original;
+        try {
+            const beneficio = { tipo_desconto: vinho.promocao_tipo, valor_desconto: vinho.promocao_valor };
+            const final = calcularCentavos(vinho.preco, beneficio);
+            if (validarBeneficio(beneficio) <= 0 || final < 1 || final >= original) throw invalido('PROMOCAO_INVALIDA');
+            return final;
+        } catch (_) { throw invalido('PROMOCAO_INVALIDA'); }
+    }
+
+    function detalharProduto(vinho, beneficio = null) {
+        const original = paraCentavos(vinho.preco);
+        const promocional = precoPromocionalCentavos(vinho);
+        const vip = calcularCentavos(vinho.preco, beneficio);
+        const final = Math.min(promocional, vip);
+        const promocao = promocional < original;
+        return { original, promocional, vip, final, promocao,
+            origem: final >= original ? 'normal' : promocao && promocional <= vip ? 'promocao' : 'vip' };
+    }
+
+    return Object.freeze({ MAX_CENTAVOS, paraCentavos, validarBeneficio, calcularCentavos,
+        precoPromocionalCentavos, detalharProduto });
 });

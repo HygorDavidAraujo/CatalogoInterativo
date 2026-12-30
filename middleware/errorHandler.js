@@ -111,6 +111,9 @@ const catchAsync = (fn) => {
  * Transformar erros comuns do PostgreSQL em erros operacionais
  */
 const handlePostgresError = (err) => {
+    if (err.code === '23514' && err.constraint === 'vinhos_promocao_valida') {
+        return new AppError('Revise a promoção: o desconto deve reduzir o preço em pelo menos R$ 0,01 e manter o valor final maior que zero.', 400);
+    }
     if (err.code === 'P0001' && err.message.includes('ESTOQUE_MENOR_QUE_RESERVADO')) {
         return new AppError('A quantidade física não pode ser menor que as unidades reservadas. Revise os carrinhos e pedidos em aberto.', 409);
     }

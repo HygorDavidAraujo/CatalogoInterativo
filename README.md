@@ -280,6 +280,9 @@ Para ativar e operar reservas, baixa por pagamento e reposição manual, consult
 O catálogo também tem [prévias de compartilhamento](docs/previa-compartilhamento.md),
 com capa da loja no link principal e foto e nome do rótulo nos links individuais.
 
+As [promoções de vinhos](docs/promocoes-vinhos.md) permitem desconto percentual ou
+em reais, filtro público e aplicação do menor preço entre a oferta e o benefício VIP.
+
 Benefícios percentuais aceitam valores de 0 a 100; descontos fixos aceitam valores
 não negativos, com até duas casas decimais. Cadastro e edição validam também nome,
 slug, cor hexadecimal e ordem. Essas validações são aplicadas na API; não regravam

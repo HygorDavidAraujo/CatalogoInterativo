@@ -52,6 +52,7 @@ class EstoqueManager {
                 }
             }
         }
+        if (dados.estoque) window.atualizarPromocoesCatalogo?.(dados.estoque);
         this.atualizarCards();
     }
 

@@ -1459,3 +1459,12 @@
 @media (max-width: 600px) { .cobranca-form { grid-template-columns: 1fr; } .cobranca-botoes .btn { width: 100%; } }
 
 .venda-resumo { padding: 1rem; border: 1px solid #d7c2cd; border-radius: 10px; background: #faf6f8; color: #6b1c40; font-weight: 600; overflow-wrap: anywhere; }
+.editor-promocao { margin: 18px 0; padding: 18px; border: 1px solid #dfc88e; border-radius: 10px; background: #fffcf4; min-width: 0; }
+.editor-promocao legend { padding: 0 8px; color: #6b1c40; font-weight: 700; }
+.editor-promocao .checkbox-label { margin-bottom: 12px; }
+.editor-promocao small { display: block; line-height: 1.5; color: #6d6053; }
+#promocao-preview { color: #6b1c40; font-weight: 700; margin-bottom: 10px; }
+.vinho-item-preco .tag-promocao { font-size: .68rem; }
+.vinho-item-preco del { color: #75695f; font-size: .85rem; font-weight: 400; }
+.vinho-item-preco strong { color: #6b1c40; }
+.vinho-item-acoes { flex-wrap: wrap; }

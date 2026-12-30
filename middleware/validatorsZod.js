@@ -102,6 +102,9 @@ const vinhoSchema = z.object({
         .max(255, 'Tipo de uva deve ter no máximo 255 caracteres'),
     ano: z.preprocess(value => value === '' ? null : value, anoSchema.nullable()),
     ficha_tecnica: fichaFormularioSchema.optional(),
+    promocao_ativa: booleanFromString.optional(),
+    promocao_tipo: z.enum(['percentual', 'valor_fixo']).optional(),
+    promocao_valor: decimalSchema.refine(value => value >= 0 && value <= 999999.99, 'Informe um desconto válido').optional(),
     estoque_fisico: z.preprocess(value => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value,
         z.number().int().min(0).max(9999999)).optional(),
     estoque_versao: z.preprocess(value => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value,
@@ -281,6 +284,8 @@ module.exports = {
     validateLogin: validate(loginSchema, 'body'),
     validateCadastro: validate(cadastroSchema, 'body'),
     validateVinho: validate(vinhoSchema, 'body'),
+    validatePromocao: validate(vinhoSchema.pick({ promocao_ativa: true, promocao_tipo: true, promocao_valor: true })
+        .refine(value => Object.keys(value).length > 0, 'Informe os dados da promoção'), 'body'),
     validateVinhoUpdate: validate(vinhoUpdateSchema, 'body'),
     validateId: validate(idSchema, 'params'),
     validateVinhosQuery: validate(vinhosQuerySchema, 'query'),

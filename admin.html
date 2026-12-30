@@ -518,6 +518,18 @@
                             <input type="number" id="preco" name="preco" required min="0.01" max="999999.99" step="0.01" placeholder="Ex: 89.90">
                         </div>
 
+                        <fieldset class="editor-promocao" id="editor-promocao">
+                            <legend>Promoção deste vinho</legend>
+                            <label class="checkbox-label"><input type="checkbox" id="promocao-ativa"><span>Habilitar promoção</span></label>
+                            <div id="promocao-campos" hidden>
+                                <div class="form-row">
+                                    <div class="form-group"><label for="promocao-tipo">Tipo de desconto</label><select id="promocao-tipo"><option value="percentual">Percentual (%)</option><option value="valor_fixo">Valor em dinheiro (R$)</option></select></div>
+                                    <div class="form-group"><label for="promocao-valor" id="promocao-valor-label">Desconto (%)</label><input type="number" id="promocao-valor" min="0.01" max="99.99" step="0.01" inputmode="decimal" disabled></div>
+                                </div>
+                                <p id="promocao-preview" role="status" aria-live="polite"></p>
+                                <small>O cliente VIP recebe o menor preço entre a promoção e seu benefício, sem acumular descontos. Pedidos já enviados mantêm o preço registrado.</small>
+                            </div>
+                        </fieldset>
                         <div class="form-group">
                             <label for="imagem">Imagem do Vinho *</label>
                             <div class="upload-container">
