@@ -4,7 +4,7 @@ const path = require('node:path');
 const ORIGEM_PADRAO = 'https://catalogointerativo.vercel.app';
 const MARCA_PADRAO = 'Davini Vinhos Finos';
 const DESCRICAO_PADRAO = 'Conheça os rótulos, descubra suas particularidades e encontre o vinho para a sua ocasião.';
-const CAPA = '/images/compartilhamento-davini.png';
+const CAPA = '/images/compartilhamento-davini-v2.jpg';
 const BLOCO_METADADOS = /<!-- compartilhamento:inicio -->[\s\S]*?<!-- compartilhamento:fim -->/;
 
 function texto(valor, limite = 240) {
@@ -47,13 +47,13 @@ function imagemVinho(imagem, origem) {
     } catch (_) { return null; }
 }
 
-function metadados({ configuracoes = {}, vinho = null, env = process.env } = {}) {
+function metadados({ configuracoes = {}, vinho = null, env = process.env, caminho = '/' } = {}) {
     const origem = origemPublica(env);
     const marca = texto(configuracoes.nome_site, 100) || MARCA_PADRAO;
     let titulo = `${marca} | Catálogo de vinhos`;
     let descricao = texto(configuracoes.descricao) || DESCRICAO_PADRAO;
-    let url = `${origem}/`;
-    let imagem = { url: origem + CAPA, largura: 1732, altura: 908, tipo: 'image/png' };
+    let url = origem + (caminho === '/catalogo' ? '/catalogo' : '/');
+    let imagem = { url: origem + CAPA, largura: 1732, altura: 908, tipo: 'image/jpeg' };
     let imagemAlt = `${marca}: catálogo de vinhos`;
     if (vinho) {
         const nome = texto(vinho.nome, 150);
@@ -86,6 +86,11 @@ function idCompartilhado(query) {
     return typeof id === 'string' && /^[1-9]\d{0,9}$/.test(id) && Number(id) <= 2147483647 ? Number(id) : null;
 }
 
+function cabecalhosImagemCompartilhamento(res, arquivo) {
+    // A capa é pública e deve poder ser incorporada por aplicativos de mensagens.
+    if (path.basename(arquivo) === path.basename(CAPA)) res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+}
+
 async function comPrazo(promise, prazo) {
     let timeout;
     try {
@@ -100,6 +105,8 @@ function criarPaginaCatalogo({ pool, logger = console, env = process.env, prazo 
     return async (req, res) => {
         let configuracoes = {}, vinho = null;
         const id = idCompartilhado(req.query);
+        if (req.path === '/catalogo/') return res.redirect(308, '/catalogo' + (id ? `?vinho=${id}` : ''));
+        const caminho = req.path === '/catalogo' ? '/catalogo' : '/';
         try {
             const resultados = await comPrazo(Promise.allSettled([
                 pool.query('SELECT nome_site, descricao FROM configuracoes LIMIT 1'),
@@ -112,8 +119,8 @@ function criarPaginaCatalogo({ pool, logger = console, env = process.env, prazo 
         } catch (_) { logger.warn('[compartilhamento] Usando prévia alternativa por indisponibilidade do banco.'); }
         res.set('Cache-Control', 'public, max-age=0, must-revalidate');
         // O mesmo HTML é enviado a navegadores e robôs, sem depender de JavaScript.
-        res.type('html').send(template.replace(BLOCO_METADADOS, () => metadados({ configuracoes, vinho, env })));
+        res.type('html').send(template.replace(BLOCO_METADADOS, () => metadados({ configuracoes, vinho, env, caminho })));
     };
 }
 
-module.exports = { criarPaginaCatalogo, metadados, imagemVinho, idCompartilhado };
+module.exports = { criarPaginaCatalogo, metadados, imagemVinho, idCompartilhado, cabecalhosImagemCompartilhamento };

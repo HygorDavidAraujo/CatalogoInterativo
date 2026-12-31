@@ -1,6 +1,12 @@
 {
   "headers": [
     {
+      "source": "/images/compartilhamento-davini-v2.jpg",
+      "headers": [
+        { "key": "Cross-Origin-Resource-Policy", "value": "cross-origin" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {
@@ -20,6 +26,8 @@
     }
   ],
   "rewrites": [
+    { "source": "/catalogo", "destination": "/api/index.js" },
+    { "source": "/catalogo/", "destination": "/api/index.js" },
     { "source": "/", "destination": "/api/index.js" },
     { "source": "/index.html", "destination": "/api/index.js" },
     { "source": "/api/(.*)", "destination": "/api/index.js" },

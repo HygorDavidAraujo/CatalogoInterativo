@@ -4,11 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const { PGlite } = require('@electric-sql/pglite');
-const { criarPaginaCatalogo, metadados, imagemVinho } = require('../services/compartilhamentoService');
+const { criarPaginaCatalogo, metadados, imagemVinho, cabecalhosImagemCompartilhamento } = require('../services/compartilhamentoService');
 
 const origem = 'https://catalogointerativo.vercel.app';
 const env = { APP_URL: origem };
-const capa = `${origem}/images/compartilhamento-davini.png`;
+const capa = `${origem}/images/compartilhamento-davini-v2.jpg`;
 
 function atributo(html, chave, tipo = 'property') {
     return html.match(new RegExp(`<meta ${tipo}="${chave}" content="([^"]*)">`))?.[1];
@@ -16,13 +16,14 @@ function atributo(html, chave, tipo = 'property') {
 
 async function servidor(t, pool, extras = {}) {
     const app = express();
-    app.get(['/', '/index.html'], criarPaginaCatalogo({ pool, env, logger: { warn() {} }, ...extras }));
-    app.use('/images', express.static(path.join(__dirname, '../images')));
+    app.use((req,res,next) => { res.set('Cross-Origin-Resource-Policy','same-origin'); next(); });
+    app.get(['/', '/index.html', '/catalogo'], criarPaginaCatalogo({ pool, env, logger: { warn() {} }, ...extras }));
+    app.use('/images', express.static(path.join(__dirname, '../images'), { setHeaders: cabecalhosImagemCompartilhamento }));
     const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
     t.after(() => new Promise(resolve => server.close(resolve)));
     return async (url = '/', headers = {}) => {
         const response = await fetch(`http://127.0.0.1:${server.address().port}${url}`, { headers });
-        return { status: response.status, headers: response.headers, html: await response.text() };
+        return { status: response.status, headers: response.headers, url: response.url, html: await response.text() };
     };
 }
 
@@ -65,6 +66,23 @@ test('prévia do catálogo e dos vinhos é entregue no HTML, sem executar JavaSc
     });
     await t.test('index.html mantém o mesmo link individual e a mesma prévia da raiz', async () => {
         assert.equal((await request('/index.html?vinho=1')).html, (await request('/?vinho=1')).html);
+    });
+    await t.test('endereço catalogo oferece prévia própria, inclusive para vinho e barra final', async () => {
+        const geral = await request('/catalogo', { 'User-Agent': 'WhatsApp/2.2236.3 N' });
+        assert.equal(atributo(geral.html, 'og:url'), `${origem}/catalogo`);
+        assert.equal(atributo(geral.html, 'og:image'), capa);
+        const vinho = await request('/catalogo?vinho=1');
+        assert.equal(atributo(vinho.html, 'og:title'), 'Merlot Reserva | Davini Vinhos Finos');
+        assert.equal(atributo(vinho.html, 'og:url'), `${origem}/catalogo?vinho=1`);
+        const barra = await request('/catalogo/?vinho=1');
+        assert.match(barra.url, /\/catalogo\?vinho=1$/);
+        assert.equal(barra.html, vinho.html);
+    });
+    await t.test('metadados cabem no trecho de HTML consultado pelo WhatsApp', async () => {
+        const r = await request('/catalogo', { 'User-Agent': 'WhatsApp/2.22.20.72 A' });
+        const inicio = Buffer.from(r.html).subarray(0, 300000).toString();
+        for (const tag of ['og:title', 'og:description', 'og:url', 'og:image']) assert.ok(atributo(inicio, tag));
+        assert.equal(atributo(inicio, 'og:image:type'), 'image/jpeg');
     });
     await t.test('ocultos, inexistentes, duplicados e IDs inválidos recebem só a prévia geral', async () => {
         for (const query of ['vinho=2', 'vinho=999', 'vinho=1&vinho=2', 'vinho[]=1', 'vinho=-1', 'vinho=1.5',
@@ -111,16 +129,28 @@ test('falha e demora no banco preservam página e capa padrão', async t => {
 });
 
 test('imagem tem dimensões declaradas no HTML e permanece disponível como asset público', async t => {
-    const arquivo = fs.readFileSync(path.join(__dirname, '../images/compartilhamento-davini.png'));
-    assert.equal(arquivo.subarray(1,4).toString(), 'PNG');
-    assert.equal(arquivo.readUInt32BE(16), 1732); assert.equal(arquivo.readUInt32BE(20), 908);
-    assert.ok(arquivo.length < 5 * 1024 * 1024);
+    const arquivo = fs.readFileSync(path.join(__dirname, '../images/compartilhamento-davini-v2.jpg'));
+    assert.equal(arquivo.readUInt16BE(0), 0xffd8);
+    let largura, altura;
+    for (let pos = 2; pos < arquivo.length;) {
+        assert.equal(arquivo[pos], 0xff);
+        const marcador = arquivo[pos + 1];
+        if ([0xc0,0xc1,0xc2].includes(marcador)) {
+            altura = arquivo.readUInt16BE(pos + 5); largura = arquivo.readUInt16BE(pos + 7); break;
+        }
+        pos += 2 + arquivo.readUInt16BE(pos + 2);
+    }
+    assert.equal(largura, 1732); assert.equal(altura, 908);
+    assert.ok(arquivo.length < 300000, 'A capa deve ficar abaixo do orçamento de 300 KB, com margem para o limite de 600 KB do WhatsApp.');
     const head = metadados();
-    assert.equal(atributo(head, 'og:image:width'), String(arquivo.readUInt32BE(16)));
-    assert.equal(atributo(head, 'og:image:height'), String(arquivo.readUInt32BE(20)));
+    assert.equal(atributo(head, 'og:image:width'), String(largura));
+    assert.equal(atributo(head, 'og:image:height'), String(altura));
     const request = await servidor(t, { query: async () => ({ rows: [] }) });
-    const r = await request('/images/compartilhamento-davini.png');
-    assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /image\/png/);
+    const r = await request('/images/compartilhamento-davini-v2.jpg');
+    assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /image\/jpeg/);
+    assert.equal(r.headers.get('cross-origin-resource-policy'), 'cross-origin');
+    assert.equal((await request('/')).headers.get('cross-origin-resource-policy'), 'same-origin');
+    assert.equal((await request('/images/placeholder-80x80.svg')).headers.get('cross-origin-resource-policy'), 'same-origin');
 });
 
 test('transformação respeita fotos assinadas, bloqueia URLs inválidas e mantém fallback de origem', () => {
@@ -134,5 +164,5 @@ test('transformação respeita fotos assinadas, bloqueia URLs inválidas e mant�
 
 test('Vercel encaminha raiz e index.html para o servidor gerar metadados', () => {
     const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../vercel.json'), 'utf8'));
-    for (const rota of ['/', '/index.html']) assert.ok(config.rewrites.some(r => r.source === rota && r.destination === '/api/index.js'));
+    for (const rota of ['/', '/index.html', '/catalogo', '/catalogo/']) assert.ok(config.rewrites.some(r => r.source === rota && r.destination === '/api/index.js'));
 });

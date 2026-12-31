@@ -2,7 +2,7 @@
 
 O catálogo entrega Open Graph e Twitter Cards diretamente no HTML. Os robôs de compartilhamento conseguem ler a imagem, o título e a descrição sem executar o JavaScript do catálogo ou passar pela confirmação de idade. Navegadores e robôs recebem o mesmo HTML; a confirmação de idade continua funcionando na interface.
 
-- O link principal usa a capa `images/compartilhamento-davini.png`, com marca, taça e garrafa em vinho e dourado.
+- O link principal usa a capa `images/compartilhamento-davini-v2.jpg`, com marca, taça e garrafa em vinho e dourado.
 - Links no formato `/?vinho=ID` usam nome, informações públicas e foto do rótulo. As fotos públicas e não assinadas do Cloudinary recebem uma versão em JPEG, com margem e proporção de 1200 × 630. O arquivo original do produto permanece intacto.
 - Produtos sem foto usam a capa. Produtos inativos, inexistentes ou links com IDs inválidos usam somente a prévia geral, preservando o comportamento atual da ficha.
 - Nome da loja e descrição vêm das configurações existentes. A origem das URLs vem de `APP_URL`, com o domínio atual do catálogo como alternativa. Cabeçalhos Host e parâmetros de sessão não entram no canonical.
@@ -10,11 +10,17 @@ O catálogo entrega Open Graph e Twitter Cards diretamente no HTML. Os robôs de
 
 Os encaminhamentos de `/` e `/index.html` em `vercel.json` passam pelo backend para que a prévia individual também seja gerada na hospedagem. O `index.html` mantém metadados padrão como alternativa estática.
 
+O endereço público `/catalogo` também entrega o catálogo completo e possui canonical próprio para novos compartilhamentos. `/catalogo/` redireciona para a versão sem barra, preservando o ID do vinho. Esse novo endereço permite testar uma prévia nova quando os aplicativos já guardaram a versão anterior da raiz ou de `index.html`.
+
 Não há migração de banco nem novas variáveis de ambiente. Publique os arquivos pelo fluxo normal de commit e deploy. As plataformas mantêm seus próprios caches de prévias; mensagens antigas e aplicativos que já consultaram a URL podem continuar exibindo a apresentação anterior durante algum tempo.
 
 ## Capa e origem da arte
 
-Arquivo final: `images/compartilhamento-davini.png`, PNG de 1732 × 908, aproximadamente 1,8 MB. Foi criado com a ferramenta nativa `imagegen`, usando como referência a logo pública já utilizada no catálogo. Não foi usada a alternativa por CLI/API.
+Arquivo de compartilhamento: `images/compartilhamento-davini-v2.jpg`, JPEG de 1732 × 908 e 174.770 bytes, convertido com qualidade 85 a partir da arte original. O PNG de aproximadamente 1,8 MB permanece preservado em `images/compartilhamento-davini.png`. A arte foi criada com a ferramenta nativa `imagegen`, usando como referência a logo pública já utilizada no catálogo. Não foi usada a alternativa por CLI/API.
+
+A versão inicial não atendia ao tamanho específico do WhatsApp. A [documentação oficial de prévias](https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews) pede imagem abaixo de 600 KB, largura mínima de 300 px, proporção até 4:1 e tags no primeiro trecho de 300 KB do HTML. Os testes agora verificam o formato real do JPEG, suas dimensões, o acesso público e um orçamento conservador abaixo de 300 KB. Uma resposta HTTP 200, sozinha, não comprova compatibilidade da prévia.
+
+A capa otimizada recebe `Cross-Origin-Resource-Policy: cross-origin` para permitir incorporação por outras origens. A exceção vale apenas para esse arquivo público; as demais respostas mantêm sua política original. Consulte a [referência de CORP](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Resource-Policy).
 
 Prompt usado:
 
