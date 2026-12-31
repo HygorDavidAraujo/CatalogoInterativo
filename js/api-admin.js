@@ -337,6 +337,10 @@ async function renderizarListaAdmin(filtros) {
     container.innerHTML = vinhos.map(original => {
         const vinho = window.RenderSeguro.dados(original);
         const imagemSrc = vinho.imagem || '/images/placeholder-80x80.svg';
+        const quantidade = original.estoque_disponivel;
+        const saldo = Number.isInteger(quantidade)
+            ? `${quantidade} ${quantidade === 1 ? 'unidade' : 'unidades'}${quantidade === 0 ? ' (esgotado)' : ''}`
+            : 'Não informado';
         const bandeira = vinho.bandeira_url || (vinho.pais_codigo ? `https://flagcdn.com/w40/${vinho.pais_codigo.toLowerCase()}.png` : '');
         const paisHtml = vinho.pais_origem ? ` | <span class="vinho-item-pais">${bandeira ? `<img src="${bandeira}" alt="Bandeira" width="22" height="14">` : ''}${vinho.pais_origem}</span>` : '';
         
@@ -345,6 +349,7 @@ async function renderizarListaAdmin(filtros) {
                 <img src="${imagemSrc}" alt="${vinho.nome}" class="vinho-item-imagem">
                 <div class="vinho-item-info">
                     <div class="vinho-item-nome">${vinho.nome}</div>
+                    <div class="vinho-item-detalhes">Estoque disponível: <strong>${saldo}</strong></div>
                     <div class="vinho-item-detalhes">
                         ${capitalizar(vinho.tipo)} | ${vinho.uva} | ${vinho.ano == null ? 'Sem safra' : vinho.ano}${paisHtml}
                     </div>

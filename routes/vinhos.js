@@ -50,7 +50,10 @@ router.get('/', validateVinhosQuery, autorizarConsulta, cacheConsultaPublica, ca
     const total = Number(countResult.rows[0].total);
     
     // Buscar vinhos com paginação
-    const query = `SELECT * FROM vinhos${whereClause} ORDER BY ${safeOrderBy} ${safeOrder} LIMIT $1 OFFSET $2`;
+    const estoqueAdmin = mostrarInativos
+        ? ', GREATEST(0, estoque_fisico - unidades_reservadas(id))::int AS estoque_disponivel'
+        : '';
+    const query = `SELECT *${estoqueAdmin} FROM vinhos${whereClause} ORDER BY ${safeOrderBy} ${safeOrder} LIMIT $1 OFFSET $2`;
     const { rows: vinhos } = await pool.query(query, [limit, offset]);
     
     res.json({
