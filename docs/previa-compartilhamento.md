@@ -28,6 +28,8 @@ Prompt usado:
 
 ## Validação
 
+Para diagnosticar o WhatsApp, cole o endereço principal em uma nova mensagem e aguarde dez segundos antes de enviar. Para testar a consulta de uma URL nova, use `/?previa=davini`. A URL canônica permanece a raiz. Filtre os registros da Vercel por `previa-social`. O servidor registra o tipo de cliente, o recurso, o status HTTP, a conclusão e a duração. A consulta da capa pode vir de outro cliente ou ser atendida por cache. O agente declarado não autentica quem fez o acesso e o registro não comprova a exibição da prévia.
+
 `npm test` inclui testes de HTML recebido por robôs, prévias de produtos, imagens alternativas, privacidade de produtos inativos, escape de atributos, canonical, indisponibilidade do banco e dimensões da capa. A aprovação do layout de mensagens em cada aplicativo depende da plataforma; os testes verificam os metadados efetivamente entregues pelo site.
 
 Referências: [Open Graph](https://ogp.me/), [encaminhamentos da Vercel](https://vercel.com/docs/project-configuration/vercel-json).

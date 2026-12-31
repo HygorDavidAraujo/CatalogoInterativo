@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const { PGlite } = require('@electric-sql/pglite');
-const { criarPaginaCatalogo, metadados, imagemVinho, cabecalhosImagemCompartilhamento } = require('../services/compartilhamentoService');
+const { criarPaginaCatalogo, metadados, imagemVinho, cabecalhosImagemCompartilhamento, acompanharPrevia, CAPA } = require('../services/compartilhamentoService');
 
 const origem = 'https://catalogointerativo.vercel.app';
 const env = { APP_URL: origem };
@@ -16,6 +16,7 @@ function atributo(html, chave, tipo = 'property') {
 
 async function servidor(t, pool, extras = {}) {
     const app = express();
+    if (extras.logger) app.get(['/', '/index.html', '/catalogo', CAPA], acompanharPrevia(extras.logger));
     app.use((req,res,next) => { res.set('Cross-Origin-Resource-Policy','same-origin'); next(); });
     app.get(['/', '/index.html', '/catalogo'], criarPaginaCatalogo({ pool, env, logger: { warn() {} }, ...extras }));
     app.use('/images', express.static(path.join(__dirname, '../images'), { setHeaders: cabecalhosImagemCompartilhamento }));
@@ -116,6 +117,24 @@ test('prévia do catálogo e dos vinhos é entregue no HTML, sem executar JavaSc
         assert.equal(atributo(r.html, 'og:url'), `${origem}/`);
         assert.doesNotMatch(r.html, /Merlot Reserva/);
     });
+});
+
+test('prévia da raiz tem os dados essenciais no primeiro KB e registra as duas consultas sem dados pessoais', async t => {
+    const eventos = [];
+    const logger = { info: (_, dados) => eventos.push(dados) };
+    const request = await servidor(t, { query: async () => ({ rows: [] }) }, { logger });
+    const normal = await request('/');
+    const pagina = await request('/?previa=davini&token=privado', { 'User-Agent': 'WhatsApp/2.22.20.72 A' });
+    assert.equal(pagina.html, normal.html);
+    const inicio = Buffer.from(pagina.html).subarray(0, 1024).toString();
+    assert.equal(atributo(inicio, 'og:image'), capa);
+    assert.equal(atributo(inicio, 'og:url'), origem + '/');
+    assert.ok(atributo(inicio, 'og:title') && atributo(inicio, 'og:description'));
+    await request(CAPA, { Range: 'bytes=0-2047', 'User-Agent': 'outro-privado' });
+    assert.deepEqual(eventos.map(e => [e.cliente, e.recurso, e.status, e.concluida]), [
+        ['WhatsApp', 'catalogo', 200, true], ['outro', 'capa', 206, true]
+    ]);
+    assert.doesNotMatch(JSON.stringify(eventos), /privado|2\.22|127\.0\.0\.1/);
 });
 
 test('falha e demora no banco preservam página e capa padrão', async t => {

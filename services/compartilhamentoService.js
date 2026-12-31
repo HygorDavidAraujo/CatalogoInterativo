@@ -68,14 +68,15 @@ function metadados({ configuracoes = {}, vinho = null, env = process.env, caminh
     }
     const tag = (atributo, nome, valor) => `    <meta ${atributo}="${nome}" content="${escapar(valor)}">`;
     return ['<!-- compartilhamento:inicio -->',
-        `    <title>${escapar(titulo)}</title>`, tag('name', 'description', descricao),
-        `    <link rel="canonical" href="${escapar(url)}">`,
-        tag('property', 'og:type', 'website'), tag('property', 'og:locale', 'pt_BR'),
-        tag('property', 'og:site_name', marca), tag('property', 'og:title', titulo),
-        tag('property', 'og:description', descricao), tag('property', 'og:url', url),
+        `    <title>${escapar(titulo)}</title>`,
+        tag('property', 'og:title', titulo), tag('property', 'og:description', descricao),
+        tag('property', 'og:url', url),
         tag('property', 'og:image', imagem.url), tag('property', 'og:image:secure_url', imagem.url),
         tag('property', 'og:image:alt', imagemAlt),
         ...(imagem.largura ? [tag('property', 'og:image:width', imagem.largura), tag('property', 'og:image:height', imagem.altura), tag('property', 'og:image:type', imagem.tipo)] : []),
+        tag('property', 'og:type', 'website'), tag('property', 'og:locale', 'pt_BR'),
+        tag('property', 'og:site_name', marca), tag('name', 'description', descricao),
+        `    <link rel="canonical" href="${escapar(url)}">`,
         tag('name', 'twitter:card', 'summary_large_image'), tag('name', 'twitter:title', titulo),
         tag('name', 'twitter:description', descricao), tag('name', 'twitter:image', imagem.url),
         tag('name', 'twitter:image:alt', imagemAlt), '    <!-- compartilhamento:fim -->'].join('\n');
@@ -89,6 +90,26 @@ function idCompartilhado(query) {
 function cabecalhosImagemCompartilhamento(res, arquivo) {
     // A capa é pública e deve poder ser incorporada por aplicativos de mensagens.
     if (path.basename(arquivo) === path.basename(CAPA)) res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+}
+
+// O aplicativo pode buscar a capa com um agente diferente do usado no HTML.
+// Registre só categorias fixas, sem repassar cabeçalhos ou parâmetros ao log.
+function acompanharPrevia(logger) {
+    return (req, res, next) => {
+        const capa = req.path === CAPA;
+        const agente = req.get('user-agent') || '';
+        const cliente = /^WhatsApp\//i.test(agente) ? 'WhatsApp'
+            : /^(facebookexternalhit|meta-externalagent|meta-externalfetcher)\//i.test(agente) ? 'Meta' : 'outro';
+        if (capa || cliente !== 'outro' || req.query.previa === 'davini') {
+            const inicio = Date.now();
+            const recurso = capa ? 'capa' : idCompartilhado(req.query) ? 'vinho' : 'catalogo';
+            res.once('close', () => logger.info('previa-social', {
+                cliente, recurso, status: res.statusCode, concluida: res.writableFinished,
+                duracaoMs: Date.now() - inicio
+            }));
+        }
+        next();
+    };
 }
 
 async function comPrazo(promise, prazo) {
@@ -123,4 +144,4 @@ function criarPaginaCatalogo({ pool, logger = console, env = process.env, prazo 
     };
 }
 
-module.exports = { criarPaginaCatalogo, metadados, imagemVinho, idCompartilhado, cabecalhosImagemCompartilhamento };
+module.exports = { criarPaginaCatalogo, metadados, imagemVinho, idCompartilhado, cabecalhosImagemCompartilhamento, acompanharPrevia, CAPA };

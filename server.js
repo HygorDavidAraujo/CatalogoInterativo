@@ -67,7 +67,8 @@ app.use((req, res, next) => {
 app.use('/api/', apiLimiter);
 
 // Servir somente assets públicos; não expor arquivos internos do backend.
-const { criarPaginaCatalogo, cabecalhosImagemCompartilhamento } = require('./services/compartilhamentoService');
+const { criarPaginaCatalogo, cabecalhosImagemCompartilhamento, acompanharPrevia, CAPA } = require('./services/compartilhamentoService');
+app.get(['/', '/index.html', '/catalogo', CAPA], acompanharPrevia(logger));
 app.use('/css', express.static(path.join(__dirname, 'css')));
 app.use('/js', express.static(path.join(__dirname, 'js')));
 app.use('/images', express.static(path.join(__dirname, 'images'), { setHeaders: cabecalhosImagemCompartilhamento }));
